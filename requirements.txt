@@ -1,0 +1,44 @@
+# PolySkill Requirements
+# Core dependencies for polymorphic skill induction in web agents
+
+# Core Web Agent Dependencies
+playwright>=1.40.0
+browsergym>=0.5.0
+
+# LLM and AI
+openai>=1.0.0
+anthropic>=0.18.0
+transformers>=4.35.0
+torch>=2.0.0
+
+# Data Processing
+pandas>=2.0.0
+numpy>=1.24.0
+pyyaml>=6.0
+jsonlines>=3.1.0
+
+# Utilities
+fire>=0.5.0
+tqdm>=4.66.0
+python-dotenv>=1.0.0
+
+# Evaluation and Metrics
+scikit-learn>=1.3.0
+
+# Web Scraping and Processing
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+
+# Logging and Monitoring
+rich>=13.0.0
+loguru>=0.7.0
+
+# Optional: For specific models
+# sentence-transformers>=2.2.0  # For embeddings
+# faiss-cpu>=1.7.4  # For vector search
+
+# Development Dependencies
+pytest>=7.4.0
+black>=23.0.0
+flake8>=6.0.0
+mypy>=1.5.0
