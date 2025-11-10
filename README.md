@@ -3,7 +3,7 @@
 [![Paper](https://img.shields.io/badge/Paper-2510.15863-red?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2510.15863)
 [![Python](https://img.shields.io/badge/python-3.9+-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](https://opensource.org/licenses/MIT)
-[![GitHub](https://img.shields.io/badge/GitHub-polyskill-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/your-org/polyskill)
+[![GitHub](https://img.shields.io/badge/GitHub-PolySkill-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/simonucl/PolySkill)
 
 Official implementation of **PolySkill**, a framework that enables web agents to learn generalizable and compositional skills through polymorphic abstraction.
 
@@ -11,6 +11,12 @@ Official implementation of **PolySkill**, a framework that enables web agents to
 (1) Northeastern University, (2) Uniphore
 
 > **Paper:** [PolySkill: Learning Generalizable Skills Through Polymorphic Abstraction](https://arxiv.org/abs/2510.15863)
+
+---
+
+## 📰 News
+
+**[2025-11-10]** 🎉 We are excited to release the PolySkill paper and code! Check out our [arXiv paper](https://arxiv.org/abs/2510.15863) and explore the [GitHub repository](https://github.com/simonucl/PolySkill).
 
 ---
 
@@ -35,8 +41,8 @@ PolySkill introduces a novel approach to web agent skill learning inspired by po
 
 ```bash
 # Clone the repository (with baseline submodules)
-git clone --recursive https://github.com/your-org/polyskill.git
-cd polyskill
+git clone --recursive https://github.com/simonucl/PolySkill.git
+cd PolySkill
 
 # Or if already cloned, initialize submodules
 git submodule update --init --recursive
@@ -402,16 +408,16 @@ We acknowledge **[Orby](https://www.orby.ai/)** (now part of Uniphore) for provi
 
 For questions or issues:
 - **Simon Yu**: yu.chi@northeastern.edu
-- **GitHub Issues**: https://github.com/your-org/polyskill/issues
+- **GitHub Issues**: https://github.com/simonucl/PolySkill/issues
 
 ---
 
 ## 🔗 Links
 
-- 📄 Paper: https://arxiv.org/abs/2510.15863
-- 🌐 Project Page: https://your-project-page.com
-- 💬 Discussion Forum: https://github.com/your-org/polyskill/discussions
-- 📊 Leaderboard: https://your-leaderboard.com
+- 📄 **Paper**: https://arxiv.org/abs/2510.15863
+- 💻 **Code**: https://github.com/simonucl/PolySkill
+- 📊 **Mind2Web**: https://osu-nlp-group.github.io/Mind2Web/
+- 🌐 **WebArena**: https://webarena.dev/
 
 ---
 
