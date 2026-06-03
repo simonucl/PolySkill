@@ -5,7 +5,12 @@ import logging
 import numpy as np
 import re
 
-from polyskill.agents.agent import utils
+# Import the submodule directly rather than `from polyskill.agents.agent import
+# utils`: the latter executes ``polyskill/agents/agent/__init__.py`` (which eagerly
+# pulls in ``vlm_based`` -> ``hsm_agent`` -> ``polyskill.agents.planner``) and
+# creates a circular import when this module is imported first. A direct submodule
+# import binds ``utils`` without running the heavy package ``__init__``.
+import polyskill.agents.agent.utils as utils
 from polyskill.agents.base import Agent
 from polyskill.model import FoundationModel
 from polyskill.agents.planner import constants
@@ -48,13 +53,20 @@ class BasicLLMPlanner(Agent):
         self.debug_trace = {}
         super().__init__()
 
-    def reset(self, goal, html, screenshot) -> None:
+    def reset(self, goal, html=None, screenshot=None) -> None:
         # Set the current state of the planner.
         # TODO(sanjari): Since this is a one-step planner, we do not
         # need to handle maintaining trajectory state right
         # now
         self.html_history = [html]
-        self.screenshot_history = [utils.base64_to_image(screenshot)]
+        # ``screenshot`` may be None (e.g. axtree-only WebArena rollouts) or a
+        # base64 string. Decode only when we actually have a string; otherwise
+        # keep a None placeholder so ``act`` runs text-only.
+        if isinstance(screenshot, str) and screenshot:
+            screenshot_image = utils.base64_to_image(screenshot)
+        else:
+            screenshot_image = screenshot
+        self.screenshot_history = [screenshot_image]
         self.goal = goal
         self.trace = []
         self.debug_trace = {}
