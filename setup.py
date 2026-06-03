@@ -29,7 +29,7 @@ setup(
     long_description_content_type="text/markdown",
     author="Simon Yu, Gang Li, Weiyan Shi, Peng Qi",
     author_email="yu.chi@northeastern.edu",
-    url="https://github.com/your-org/polyskill",  # Update with actual URL
+    url="https://github.com/simonucl/PolySkill",
     packages=find_packages(),
     install_requires=requirements,
     python_requires=">=3.9",

@@ -4,7 +4,7 @@
 set -e
 
 # Configuration
-MODEL="${1:-gpt-4}"
+MODEL="${1:-gpt-4.1}"
 CATEGORY="${2:-all}"
 CONFIG="${3:-examples/configs/webarena_polyskill.yaml}"
 
