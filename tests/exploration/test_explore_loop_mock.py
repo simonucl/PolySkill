@@ -12,7 +12,10 @@ import pickle
 import numpy as np
 import pytest
 
-from polyskill.exploration.explore_loop import run_self_proposing_exploration
+from polyskill.exploration.explore_loop import (
+    run_self_proposing_exploration,
+    _resolve_env_id_for_site,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -199,3 +202,45 @@ def test_trajectory_actions_used_for_induction(tmp_path):
     )
     # With 2 successful 2-action trajectories, at least one skill should exist.
     assert stats["skills"]["total_skills"] >= 1
+
+
+# ---------------------------------------------------------------------------
+# Bug H: default execute_fn must build a REAL env id, not browsergym/<site>.
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_env_id_maps_known_site(monkeypatch):
+    """A known site resolves to whatever get_env_ids_and_task_kwargs returns."""
+    import polyskill.evaluation.eval_runner as runner
+
+    captured = {}
+
+    def fake_get(benchmark_config, shuffle_seed=None):
+        captured["category"] = benchmark_config.category
+        captured["dataset"] = benchmark_config.dataset
+        return (["browsergym/webarena.117"], None)
+
+    monkeypatch.setattr(runner, "get_env_ids_and_task_kwargs", fake_get, raising=True)
+
+    env_id = _resolve_env_id_for_site("webarena_shopping")
+    assert env_id == "browsergym/webarena.117"
+    assert captured["dataset"] == "webarena"
+    assert captured["category"] == "shopping"
+    # The bug was building this unregistered id:
+    assert env_id != "browsergym/webarena_shopping"
+
+
+def test_resolve_env_id_unmapped_site_raises():
+    """An unmappable site (e.g. live amazon) raises a clear NotImplementedError."""
+    with pytest.raises(NotImplementedError) as exc:
+        _resolve_env_id_for_site("amazon")
+    assert "amazon" in str(exc.value)
+
+
+def test_resolve_env_id_live_if_webarena_available():
+    """When the webarena package is installed, resolution returns a real env id."""
+    try:
+        env_id = _resolve_env_id_for_site("webarena_shopping")
+    except NotImplementedError:
+        pytest.skip("webarena env ids not registered in this environment")
+    assert env_id.startswith("browsergym/webarena.")

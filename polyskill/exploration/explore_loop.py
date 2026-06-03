@@ -45,6 +45,54 @@ _DOMAIN_WEBSITES: Dict[str, List[str]] = {
 # ---------------------------------------------------------------------------
 
 
+# Map exploration site identifiers to a WebArena category we can resolve a real
+# registered ``browsergym/webarena.<N>`` env id for. ``f"browsergym/{site}"`` is
+# NOT a real env id (e.g. ``browsergym/webarena_shopping`` is unregistered), so we
+# pick a representative task in the right category instead. Live Amazon / Target /
+# GitHub exploration would need dedicated, non-WebArena sites (not yet wired).
+_SITE_TO_WEBARENA_CATEGORY: Dict[str, str] = {
+    "webarena_shopping": "shopping",
+    "shopping": "shopping",
+    "gitlab": "gitlab",
+    "webarena_gitlab": "gitlab",
+    "reddit": "reddit",
+    "webarena_reddit": "reddit",
+    "map": "map",
+    "webarena_map": "map",
+    "shopping_admin": "admin",
+    "admin": "admin",
+}
+
+
+def _resolve_env_id_for_site(site: str) -> str:
+    """Resolve a representative real BrowserGym env id for an exploration *site*.
+
+    Raises ``NotImplementedError`` for sites we can't map to a registered env id
+    (e.g. live ``amazon``/``target``/``github`` need dedicated sites that this
+    release does not ship).
+    """
+    category = _SITE_TO_WEBARENA_CATEGORY.get(site)
+    if category is None:
+        raise NotImplementedError(
+            f"No registered BrowserGym env id is known for exploration site "
+            f"{site!r}. Map it in _SITE_TO_WEBARENA_CATEGORY, or wire a dedicated "
+            f"site (live Amazon/Target/GitHub exploration is not shipped)."
+        )
+
+    from polyskill.evaluation.eval_runner import get_env_ids_and_task_kwargs
+    from polyskill.evaluation.eval_config import BenchmarkConfig
+
+    env_ids, _ = get_env_ids_and_task_kwargs(
+        BenchmarkConfig(dataset="webarena", category=category, max_examples=1)
+    )
+    if not env_ids:
+        raise NotImplementedError(
+            f"Could not resolve any WebArena env id for site {site!r} "
+            f"(category={category!r}); is the 'webarena' package installed?"
+        )
+    return env_ids[0]
+
+
 def _default_execute_fn(
     site: str,
     proposed_task: ProposedTask,
@@ -59,7 +107,7 @@ def _default_execute_fn(
     iter_dir = os.path.join(storage_path, f"iter_{iteration:04d}")
     os.makedirs(iter_dir, exist_ok=True)
 
-    env_id = f"browsergym/{site}"
+    env_id = _resolve_env_id_for_site(site)
     task_kwargs = {"goal": proposed_task.goal}
 
     reward = run_example(
