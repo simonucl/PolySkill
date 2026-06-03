@@ -653,3 +653,5 @@ class EnhancedSkillStorage:
 
 # Maintain backward compatibility
 SkillStorage = EnhancedSkillStorage
+# Public name used by polyskill/__init__.py and the paper's API.
+PolySkillStorage = EnhancedSkillStorage
