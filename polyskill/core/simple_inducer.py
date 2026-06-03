@@ -123,23 +123,39 @@ class SimpleSkillInducer:
         logger.info(f"Saved {len(self.skills)} skills to {self.skills_file}")
     
     def extract_actions_from_trajectory(self, trajectory_data: Any) -> List[Dict[str, Any]]:
-        """Extract action sequence from trajectory data."""
-        actions = []
-        
+        """Extract action sequence from trajectory data.
+
+        Handles three shapes:
+          * a :class:`~polyskill.trajectory.Trajectory` (its ``.actions`` is a
+            list of plain BrowserGym action strings),
+          * legacy/protobuf-style objects whose ``.actions`` items expose an
+            ``.action`` attribute,
+          * a dict with an ``"actions"`` key (already list-of-dicts).
+        """
+        actions: List[Dict[str, Any]] = []
+
         if hasattr(trajectory_data, 'actions'):
-            # Protobuf trajectory
             for action_data in trajectory_data.actions:
-                if hasattr(action_data, 'action') and action_data.action:
-                    action_dict = {
+                # Trajectory.actions yields strings; protobuf yields objects.
+                if isinstance(action_data, str):
+                    if action_data.strip():
+                        actions.append({'type': 'action', 'action': action_data, 'timestamp': 0})
+                elif isinstance(action_data, dict):
+                    a = action_data.get('action')
+                    if a:
+                        actions.append({'type': action_data.get('type', 'action'),
+                                        'action': a,
+                                        'timestamp': action_data.get('timestamp', 0)})
+                elif hasattr(action_data, 'action') and action_data.action:
+                    actions.append({
                         'type': 'action',
                         'action': action_data.action,
-                        'timestamp': getattr(action_data, 'timestamp', 0)
-                    }
-                    actions.append(action_dict)
+                        'timestamp': getattr(action_data, 'timestamp', 0),
+                    })
         elif isinstance(trajectory_data, dict) and 'actions' in trajectory_data:
             # Dict-based trajectory
             actions = trajectory_data.get('actions', [])
-        
+
         return actions
     
     def extract_skill_from_actions(

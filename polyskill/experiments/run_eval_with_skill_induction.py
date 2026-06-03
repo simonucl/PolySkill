@@ -71,6 +71,81 @@ class SkillInductionEvaluator:
         self.successful_tasks = 0
         self.induced_skills = 0
 
+    def _run_and_induce(
+        self,
+        env_id: str,
+        task_kwargs,
+        agent_config,
+        benchmark_config,
+        output_dir: str,
+        judge_method: str,
+        score_threshold: int,
+    ):
+        """Run ONE task into its own per-task directory, then judge + induce.
+
+        Returns ``(reward, skill_or_None)``.
+
+        The trajectory is read back as a DIRECTORY: ``eval_loop.run_example``
+        writes ``summary_info.json`` + ``step_*.pkl.gz`` directly into its
+        ``debug_dirs[0]`` (no ``env_id`` subdir, no ``.pb.xz`` protobuf), and
+        ``process_task_for_skills_sync`` -> ``load_trajectory_data`` ->
+        ``load_trajectory`` reads those step files from that directory. Each task
+        gets a unique directory so tasks don't overwrite each other's steps.
+        """
+        import os
+        from polyskill.evaluation.eval_loop import run_example
+        from polyskill.skill_induction.online_hook import process_task_for_skills_sync
+
+        # Per-task directory (env ids contain '/' and '.', neither dir-safe).
+        task_dir = os.path.join(output_dir, env_id.replace("/", "_"))
+
+        reward = run_example(
+            env_id,
+            task_kwargs,
+            agent_config,
+            benchmark_config,
+            debug_dirs=[task_dir],
+            timeout=self.eval_config.runner.timeout_secs,
+            seed=self.eval_config.runner.seed,
+        )
+
+        skill = None
+        if self.skill_config.get("enabled", True):
+            summary_path = os.path.join(task_dir, "summary_info.json")
+            if os.path.exists(summary_path):
+                # Prefer the goal recorded in the trajectory; fall back to env_id.
+                task_goal = env_id
+                try:
+                    from polyskill.skill_induction.judge.utils import (
+                        load_trajectory_data,
+                        extract_task_from_trajectory,
+                    )
+
+                    traj = load_trajectory_data(task_dir)
+                    goal = extract_task_from_trajectory(traj)
+                    if goal:
+                        task_goal = goal
+                except Exception as e:  # noqa: BLE001 - goal extraction is best-effort
+                    logger.debug("Could not extract goal from %s: %s", task_dir, e)
+
+                print(
+                    f"  Judging with LLM (method: {judge_method}, "
+                    f"score_threshold: {score_threshold})..."
+                )
+                # trajectory_path MUST be the directory (load_trajectory reads
+                # step_*.pkl.gz from it).
+                skill = process_task_for_skills_sync(
+                    trajectory_path=task_dir,
+                    task=task_goal,
+                    reward=reward,
+                    agent_config=agent_config,
+                    skill_config=self.skill_config,
+                )
+            else:
+                print(f"  - No trajectory found at {task_dir} for LLM judging")
+
+        return reward, skill
+
     def print_skills_summary(self):
         """Print summary of learned skills."""
         try:
@@ -111,12 +186,12 @@ class SkillInductionEvaluator:
             print("Skills will be induced after each successful task")
             print("Each task can benefit from previously learned skills")
 
-        # Import required functions for task-by-task execution
+        # Import required functions for task-by-task execution.
+        # (run_example / process_task_for_skills_sync are imported inside
+        # _run_and_induce, which owns the per-task run+judge+induce block.)
         import subprocess
         from tqdm import tqdm
-        from polyskill.evaluation.eval_loop import run_example
         from polyskill.evaluation.eval_runner import get_env_ids_and_task_kwargs, wait_for_models, _get_output_dirs_for_run
-        from polyskill.skill_induction.online_hook import process_task_for_skills_sync
 
         # Run each benchmark-agent combination
         all_results = []
@@ -158,11 +233,19 @@ class SkillInductionEvaluator:
 
                 # Reset WebArena environment if needed
                 if benchmark_config.reset_env and "webarena" in benchmark_config.dataset:
-                    print("Resetting WebArena environment...")
-                    try:
-                        subprocess.run(["bash", "scripts/reset_remote_wa_vwa.sh"], check=False)
-                    except Exception as e:
-                        print(f"Warning: Failed to reset WebArena environment: {e}")
+                    import os as _os
+                    reset_script = "scripts/reset_remote_wa_vwa.sh"
+                    if _os.path.exists(reset_script):
+                        print("Resetting WebArena environment...")
+                        try:
+                            subprocess.run(["bash", reset_script], check=False)
+                        except Exception as e:
+                            print(f"Warning: Failed to reset WebArena environment: {e}")
+                    else:
+                        print(
+                            "Note: no reset script found; WebArena env reset is the "
+                            "operator's responsibility (see docs/WEBARENA.md). Continuing."
+                        )
 
                 print(f"Found {len(env_ids)} tasks to run sequentially")
                 if self.skill_config.get("enabled", True):
@@ -201,65 +284,46 @@ class SkillInductionEvaluator:
                             except Exception as e:
                                 print(f"  Available skills: 0 (error: {e})")
 
-                        # Run single task
-                        reward = run_example(
-                            env_id,
-                            None if not task_kwargs else task_kwargs[i],
-                            agent_config,
-                            benchmark_config,
-                            debug_dirs=output_dirs,
-                            timeout=self.eval_config.runner.timeout_secs,
-                        )
+                        # Run single task into its own per-task dir, then judge +
+                        # induce. _run_and_induce reads the trajectory back as a
+                        # DIRECTORY (step_*.pkl.gz + summary_info.json), so each
+                        # task no longer overwrites the previous task's steps and
+                        # induction actually fires.
+                        try:
+                            reward, skill = self._run_and_induce(
+                                env_id=env_id,
+                                task_kwargs=None if not task_kwargs else task_kwargs[i],
+                                agent_config=agent_config,
+                                benchmark_config=benchmark_config,
+                                output_dir=output_dirs[0] if output_dirs else "./results",
+                                judge_method=judge_method,
+                                score_threshold=score_threshold,
+                            )
+                        except Exception as e:
+                            print(f"  Task run/induction failed: {e}")
+                            reward, skill = 0.0, None
 
                         task_rewards.append(reward)
                         golden_reward_success = reward > 0
                         print(f"  Golden reward: {'SUCCESS' if golden_reward_success else 'FAILED'} (reward: {reward})")
 
-                        # Immediate skill induction using LLM Judge (NOT golden reward)
-                        if self.skill_config.get("enabled", True) and output_dirs:
-                            import os
-                            trajectory_path = os.path.join(output_dirs[0], env_id, "trajectory.pb.xz")
-
-                            if os.path.exists(trajectory_path):
-                                try:
-                                    # Extract task goal from trajectory or use env_id as fallback
-                                    task_goal = env_id
-
-                                    # For Mind2Web tasks, try to extract the actual goal from trajectory
-                                    print(f"  Judging with LLM (method: {judge_method}, score_threshold: {score_threshold})...")
-
-                                    # Use synchronous skill induction (handles asyncio internally)
-                                    skill = process_task_for_skills_sync(
-                                        trajectory_path=trajectory_path,
-                                        task=task_goal,
-                                        reward=reward,
-                                        agent_config=agent_config,
-                                        skill_config=self.skill_config
-                                    )
-
-                                    if skill:
-                                        skills_learned += 1
-                                        print(f"  LLM Judge: SUCCESS - Learned skill: {skill.name}")
-                                        if judge_method == 'webjudge_online_mind2web':
-                                            print(f"    Mind2Web evaluation passed with score threshold {score_threshold}")
-
-                                        # Update agent with new skills immediately
-                                        try:
-                                            from polyskill.skill_induction.online_hook import get_current_skills
-                                            updated_skills = get_current_skills(storage_path)
-                                            print(f"  Skills now available for next task: {len(updated_skills)}")
-                                        except Exception as e:
-                                            print(f"  - Warning: Could not update skills for agent: {e}")
-                                    else:
-                                        if judge_method == 'webjudge_online_mind2web':
-                                            print(f"  - LLM Judge: FAILED - Task did not meet Mind2Web evaluation criteria")
-                                        else:
-                                            print(f"  - LLM Judge: FAILED or no skill pattern found")
-
-                                except Exception as e:
-                                    print(f"  Skill induction failed: {e}")
+                        if skill:
+                            skills_learned += 1
+                            print(f"  LLM Judge: SUCCESS - Learned skill: {skill.name}")
+                            if judge_method == 'webjudge_online_mind2web':
+                                print(f"    Mind2Web evaluation passed with score threshold {score_threshold}")
+                            # Update agent with new skills immediately
+                            try:
+                                from polyskill.skill_induction.online_hook import get_current_skills
+                                updated_skills = get_current_skills(storage_path)
+                                print(f"  Skills now available for next task: {len(updated_skills)}")
+                            except Exception as e:
+                                print(f"  - Warning: Could not update skills for agent: {e}")
+                        elif self.skill_config.get("enabled", True):
+                            if judge_method == 'webjudge_online_mind2web':
+                                print("  - LLM Judge: FAILED - Task did not meet Mind2Web evaluation criteria")
                             else:
-                                print(f"  - No trajectory file found for LLM judging")
+                                print("  - LLM Judge: FAILED or no skill pattern found")
 
                         # Update progress bar
                         pbar.update(1)
