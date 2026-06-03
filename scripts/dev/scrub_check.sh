@@ -8,6 +8,7 @@ BANNED='orby|orbot|digitalagent|mosaic-vllm|mosaic_vllm|s3://orby-llm|cmu\.litel
 ALLOW='README\.md:[0-9]+:.*orby\.ai'
 HITS=$(grep -rInE "$BANNED" \
   --include='*.py' --include='*.yaml' --include='*.yml' --include='*.md' --include='*.sh' --include='*.txt' \
+  --include='*.js' --include='*.json' --include='*.html' --include='*.cfg' --include='*.toml' --include='*.ini' \
   --exclude-dir='.git' --exclude-dir='__pycache__' --exclude-dir='baselines' \
   --exclude-dir='superpowers' --exclude-dir='issue-responses' \
   --exclude='scrub_check.sh' \
