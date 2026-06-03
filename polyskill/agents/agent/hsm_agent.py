@@ -197,6 +197,9 @@ class HsmV3ASIAgent(Agent, ASIAgentMixin):
         self.action_history: List[str] = []
         self._current_subtask: Optional[str] = None
         self.goal = None
+        # Tracks whether reset() has run. get_action() lazily self-resets if a
+        # caller (e.g. eval_loop) forgets to, so the planner is never a no-op.
+        self._did_reset = False
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -215,6 +218,7 @@ class HsmV3ASIAgent(Agent, ASIAgentMixin):
         self.executor.reset(goal, html, screenshot)
         self.action_history = []
         self._current_subtask = None
+        self._did_reset = True
 
     def update(self, html=None, screenshot=None, trace=None):
         try:
@@ -242,8 +246,21 @@ class HsmV3ASIAgent(Agent, ASIAgentMixin):
         return None
 
     def get_action(self, obs) -> Tuple[str, dict]:
-        # Allow being driven directly (eval_loop does not call reset()).
-        if not self.goal and isinstance(obs, dict):
+        # Safety net: if a caller drives the agent without ever calling reset()
+        # the planner's state (screenshot_history/goal) is unset and act() would
+        # raise -> the planner would silently no-op. Lazily self-init here so the
+        # planner is always functional even when reset() was forgotten.
+        if not self._did_reset:
+            goal_from_obs = obs.get("goal") if isinstance(obs, dict) else None
+            screenshot = obs.get("screenshot") if isinstance(obs, dict) else None
+            try:
+                self.reset(goal=goal_from_obs, screenshot=screenshot)
+            except Exception as e:  # noqa: BLE001 - never break the rollout
+                logger.debug("Lazy reset failed (%s); continuing.", e)
+                self._did_reset = True
+                if not self.goal:
+                    self.goal = goal_from_obs
+        elif not self.goal and isinstance(obs, dict):
             self.goal = obs.get("goal")
 
         self._current_subtask = self._plan_subtask(obs)

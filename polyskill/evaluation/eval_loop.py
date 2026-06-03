@@ -56,6 +56,7 @@ def run_example(
     benchmark_config: BenchmarkConfig,
     debug_dirs: Optional[List[str]] = None,
     timeout: int = 600,
+    seed: Optional[int] = None,
 ) -> float:
     """Roll out one episode of ``env_id`` and return the cumulative reward.
 
@@ -89,7 +90,19 @@ def run_example(
             make_kwargs["task_kwargs"] = task_kwargs
         env = gym.make(env_id, **make_kwargs)
 
-        obs, info = env.reset(seed=getattr(benchmark_config, "seed", None))
+        obs, info = env.reset(seed=seed)
+
+        # Reset the agent so the hierarchical planner has its state (goal +
+        # screenshot/axtree) before the first get_action(). Without this the
+        # planner reads unset attributes, raises, and silently no-ops, so the
+        # executor only ever sees the full goal. A reset failure must not abort
+        # the episode, but it is expected to succeed.
+        initial_goal = _extract_goal(obs)
+        if hasattr(agent, "reset"):
+            try:
+                agent.reset(goal=initial_goal, screenshot=obs.get("screenshot"))
+            except Exception:  # noqa: BLE001 - a reset failure should not end the run
+                logger.exception("agent.reset failed for %s; continuing.", env_id)
 
         start = time.time()
         for i in range(benchmark_config.max_steps):

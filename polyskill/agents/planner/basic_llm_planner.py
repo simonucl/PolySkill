@@ -59,11 +59,16 @@ class BasicLLMPlanner(Agent):
         # need to handle maintaining trajectory state right
         # now
         self.html_history = [html]
-        # ``screenshot`` may be None (e.g. axtree-only WebArena rollouts) or a
-        # base64 string. Decode only when we actually have a string; otherwise
-        # keep a None placeholder so ``act`` runs text-only.
+        # ``screenshot`` may be:
+        #   * None (axtree-only WebArena rollouts) -> run text-only,
+        #   * a base64 string -> decode to a PIL Image,
+        #   * a numpy array (BrowserGym obs["screenshot"]) -> wrap in a PIL Image.
+        # We normalize to a PIL Image (or None) so ``act``'s ``if image:`` check
+        # never hits a numpy "ambiguous truth value" error.
         if isinstance(screenshot, str) and screenshot:
             screenshot_image = utils.base64_to_image(screenshot)
+        elif isinstance(screenshot, np.ndarray):
+            screenshot_image = Image.fromarray(screenshot.astype("uint8"))
         else:
             screenshot_image = screenshot
         self.screenshot_history = [screenshot_image]

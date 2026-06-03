@@ -150,10 +150,13 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
         self.current_goal = None
         self.task_completed_successfully = False
     
-    def reset(self, goal, html, screenshot, goal_image_urls=[], task_id: Optional[str] = None):
+    def reset(self, goal, html=None, screenshot=None, goal_image_urls=None, task_id: Optional[str] = None):
         """
         Reset the agent for a new task.
-        
+
+        ``html``/``screenshot`` default to None so callers (e.g. eval_loop) can
+        reset with just a goal on axtree-only WebArena rollouts.
+
         Args:
             goal: Task goal description
             html: Initial HTML content
@@ -161,7 +164,7 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
             goal_image_urls: Goal image URLs
             task_id: Optional task identifier for skill induction
         """
-        super().reset(goal, html, screenshot, goal_image_urls)
+        super().reset(goal, html, screenshot, goal_image_urls or [])
         
         # Setup for skill induction
         self.current_task_id = task_id or f"task_{len(self.skill_inducer.induction_history) if self.skill_inducer else 0}"

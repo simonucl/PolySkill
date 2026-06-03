@@ -48,15 +48,36 @@ class _FakeEnv:
 
 def test_full_pipeline_stubbed(tmp_path, monkeypatch):
     # Stub the LLM everywhere (planner + executor share FoundationModel.generate).
+    # The response carries BOTH a ```...``` plan (consumed by the planner) and an
+    # <action> payload (consumed by the executor) so the hierarchical planner is
+    # actually exercised end-to-end (Bug C regression).
     from polyskill.model import fm
+    stub_response = (
+        "Plan: locate the search box and submit the query.\n"
+        "```type the game name into the search box```\n"
+        "<action>click('5')</action>"
+    )
     monkeypatch.setattr(
         fm.FoundationModel, "generate",
-        lambda self, **kw: "<action>click('5')</action>", raising=True,
+        lambda self, **kw: stub_response, raising=True,
     )
     # Stub the browser: real make_agent/run_example, fake env.
     monkeypatch.setattr(eval_loop.gym, "make", lambda *a, **k: _FakeEnv(), raising=True)
 
     out_dir = tmp_path / "wa_smoke"
+
+    # Capture the agent so we can assert the planner ran (eval_loop.make_agent is
+    # the real factory; we wrap it to grab the constructed agent instance).
+    captured = {}
+    real_make_agent = eval_loop.make_agent
+
+    def _capturing_make_agent(cfg):
+        agent = real_make_agent(cfg)
+        captured["agent"] = agent
+        return agent
+
+    monkeypatch.setattr(eval_loop, "make_agent", _capturing_make_agent, raising=True)
+
     reward = eval_loop.run_example(
         "browsergym/miniwob.click-test",
         None,
@@ -67,6 +88,13 @@ def test_full_pipeline_stubbed(tmp_path, monkeypatch):
         timeout=30,
     )
     assert reward == 1.0
+
+    # Bug C: the hierarchical planner must have actually run (non-None subtask),
+    # i.e. eval_loop reset the agent and the planner did not silently no-op.
+    agent = captured["agent"]
+    action, info = agent.get_action(_FakeEnv()._obs())
+    assert info.get("subtask") is not None
+    assert "search box" in info["subtask"]
 
     # The harness wrote a clean trajectory the judge/induction can read.
     traj = load_trajectory(str(out_dir))
