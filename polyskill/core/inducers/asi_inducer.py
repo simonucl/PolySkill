@@ -273,9 +273,7 @@ def dummy_action():
             if hasattr(self.llm_client, 'completion'):
                 if self.llm_config.num_responses > 1 and "openai" in self.llm_config.model_name:
                     response = self.llm_client.completion(
-                        api_key=os.environ.get("LITELLM_API_KEY"),
-                        base_url=os.environ.get("LITELLM_BASE_URL", "https://cmu.litellm.ai"),
-                        model=self.llm_config.model_name.replace("litellm", "openai"),
+                        model=self.llm_config.model_name,
                         messages=messages,
                         temperature=self.llm_config.temperature,
                         n=self.llm_config.num_responses,
@@ -285,9 +283,7 @@ def dummy_action():
                 else:
                     for _ in range(self.llm_config.num_responses):
                         response = self.llm_client.completion(
-                            api_key=os.environ.get("LITELLM_API_KEY"),
-                            base_url=os.environ.get("LITELLM_BASE_URL", "https://cmu.litellm.ai"),
-                            model=self.llm_config.model_name.replace("litellm", "openai"),
+                            model=self.llm_config.model_name,
                             messages=messages,
                             temperature=self.llm_config.temperature,
                         )

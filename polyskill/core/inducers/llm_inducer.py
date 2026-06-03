@@ -24,6 +24,7 @@ class LLMProvider(Enum):
     """Supported LLM providers."""
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
+    LITELLM = "litellm"
 
 
 @dataclass
