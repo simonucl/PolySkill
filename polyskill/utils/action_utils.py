@@ -1,15 +1,7 @@
 import ast
-import math
 import re
 from enum import Enum
 from typing import Callable
-
-from polyskill.utils import dom_utils
-from polyskill.utils.action_parsing_utils import (
-    BID_TO_COORDINATE_ACTION_CONVERSION_TABLE,
-    extract_info_from_browsergym_action,
-)
-from pb.v1alpha1.element_pb2 import Element
 
 
 class ActionError(Enum):
@@ -195,68 +187,3 @@ def extract_parameter(call_str: str, parameter_index: int = 0) -> str:
     return ast.unparse(param)
 
 
-def reground_bid_to_coord_action(
-    bid_action: str,
-    root_element: Element,
-    viewport_width: int | float,
-    viewport_height: int | float,
-) -> str:
-    """
-    Based on a conversion table, re-ground the bid action to a coordinate action.
-
-    Args:
-        action (str): The action to be converted
-        root_element (Element): The root element of the DOM, in Orby Element proto format
-
-    Returns:
-        str: The converted action, now using coordinates
-    """
-    for (
-        bid_action_type,
-        coord_action_type,
-    ) in BID_TO_COORDINATE_ACTION_CONVERSION_TABLE.items():
-        if bid_action.startswith(bid_action_type):
-            # Extract the information from the bid action
-            info = extract_info_from_browsergym_action(bid_action)
-
-            parameters = []
-            if info.bids is not None:
-                # Convert the bid to a coordinate by finding its center point
-                for bid in info.bids:
-                    element = dom_utils.find_element_by_bid(root_element, bid)
-                    center_x, center_y = dom_utils.find_center_point_of_element(element)
-                    parameters.extend([center_x, center_y])
-                # If the element is not at the top of the DOM, we cannot interact with it
-                # by its center point. We return the original bid action.
-                # Note (cheng, 02/19/2025): for some reason checking
-                # (is_displayed == False and in_viewport == False) always returns True here.
-                if element.at_top == False:
-                    return bid_action
-                # Suppose the center point is outside the viewport, we cannot convert it.
-                # Instead, we return the original bid action.
-                # TODO (cheng): a better thing to do here may be to check the part of the element within
-                # the viewport through a min max check, but for now, we just check the center point.
-                if any(
-                    [
-                        center_x < 0,
-                        center_x > viewport_width,
-                        center_y < 0,
-                        center_y > viewport_height,
-                    ]
-                ):
-                    return bid_action
-                # If the center point is 0, 0, we have reason to believe that the element's location
-                # was not properly recorded, so we return the original bid action.
-                if math.isclose(center_x, 0, abs_tol=1e-3) and math.isclose(
-                    center_y, 0, abs_tol=1e-3
-                ):
-                    return bid_action
-            if info.value is not None:
-                value = str(info.value).strip("[]")
-                parameters.append(value)
-
-            # Construct the coordinate action
-            coord_action = f"{coord_action_type}({', '.join(map(str, parameters))})"
-            return coord_action
-
-    return bid_action

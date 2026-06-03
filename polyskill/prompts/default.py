@@ -16,12 +16,6 @@ hierarchical_stateless_multi = Template(
     )
 )
 hsm_v2 = Template(os.path.join(os.path.dirname(__file__), "hsm_v2", "20241114.jinja2"))
-pixel_coord_executor = Template(
-    os.path.join(os.path.dirname(__file__), "hsm_v2", "pixel_coord_executor.jinja2")
-)
-hybrid_executor = Template(
-    os.path.join(os.path.dirname(__file__), "hsm_v2", "hybrid_executor.jinja2")
-)
 unified_v1 = Template(
     os.path.join(os.path.dirname(__file__), "unified_v1", "20241120.jinja2")
 )
