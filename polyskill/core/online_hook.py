@@ -22,19 +22,67 @@ _skill_inducer_instance = None
 _judge_instance = None
 
 
-def get_skill_inducer(storage_path: str = "./learned_skills/", **kwargs) -> SimpleSkillInducer:
-    """Get or create skill inducer instance."""
+def _build_polymorphic_inducer(storage_path: str, **kwargs):
+    """Construct a PolymorphicInducer from online-hook kwargs.
+
+    The LLM config is derived from the passed ``judge_model``/model settings so the
+    polymorphic inducer reuses the same model the rest of the online path uses.
+    """
+    # Imported lazily to keep the default (SimpleSkillInducer) path import-light.
+    from .inducers.polymorphic_inducer import PolymorphicInducer
+    from .inducers.llm_inducer import LLMInducerConfig, LLMConfig, LLMProvider
+
+    model_cfg = kwargs.get("judge_model") or kwargs.get("model") or {}
+    provider_raw = str(model_cfg.get("provider", "litellm")).lower()
+    try:
+        provider = LLMProvider(provider_raw)
+    except ValueError:
+        provider = LLMProvider.LITELLM
+
+    llm_config = LLMConfig(
+        provider=provider,
+        model_name=model_cfg.get("name", "gpt-4.1"),
+        temperature=model_cfg.get("temperature", 0.0),
+    )
+    config = LLMInducerConfig(storage_path=storage_path, llm_config=llm_config)
+    logger.info(f"Initialized polymorphic skill inducer with storage: {storage_path}")
+    return PolymorphicInducer(config)
+
+
+def get_skill_inducer(storage_path: str = "./learned_skills/", **kwargs):
+    """Get or create a skill inducer instance.
+
+    By default returns the cached :class:`SimpleSkillInducer` singleton. When
+    ``use_polymorphism`` is truthy, returns a :class:`PolymorphicInducer` instead — the
+    cache is keyed on the flag so the polymorphic inducer is never shadowed by a previously
+    cached simple inducer (and vice versa).
+    """
     global _skill_inducer_instance
-    
-    if _skill_inducer_instance is None:
+
+    use_polymorphism = bool(kwargs.get("use_polymorphism"))
+
+    if use_polymorphism:
+        # Bypass the simple-inducer singleton; reuse a cached polymorphic one if present.
+        if isinstance(_skill_inducer_instance, _polymorphic_type()):
+            return _skill_inducer_instance
+        _skill_inducer_instance = _build_polymorphic_inducer(storage_path, **kwargs)
+        return _skill_inducer_instance
+
+    if _skill_inducer_instance is None or not isinstance(_skill_inducer_instance, SimpleSkillInducer):
         _skill_inducer_instance = SimpleSkillInducer(
             storage_path=storage_path,
             min_actions=kwargs.get("min_actions", 2),
             max_actions=kwargs.get("max_actions", 8)
         )
         logger.info(f"Initialized skill inducer with storage: {storage_path}")
-    
+
     return _skill_inducer_instance
+
+
+def _polymorphic_type():
+    """Lazily import the PolymorphicInducer type for isinstance checks."""
+    from .inducers.polymorphic_inducer import PolymorphicInducer
+    return PolymorphicInducer
 
 
 def get_judge_instance(judge_config: Dict[str, Any]) -> TrajectoryJudge:
@@ -44,11 +92,58 @@ def get_judge_instance(judge_config: Dict[str, Any]) -> TrajectoryJudge:
     if _judge_instance is None:
         _judge_instance = TrajectoryJudge(judge_config)
         logger.info(f"Initialized LLM judge: {judge_config.get('provider')}/{judge_config.get('name')}")
-    
+
     return _judge_instance
 
 
-async def judge_trajectory_success(trajectory_path: str, judge_config: Dict[str, Any], 
+def _trajectory_action_strings(trajectory_data: Any) -> list:
+    """Extract ordered BrowserGym action strings from loaded trajectory data."""
+    actions = []
+    raw = None
+    if hasattr(trajectory_data, "actions"):
+        raw = trajectory_data.actions
+    elif isinstance(trajectory_data, dict):
+        raw = trajectory_data.get("actions", [])
+    for item in raw or []:
+        if isinstance(item, str):
+            if item.strip():
+                actions.append(item.strip())
+        elif isinstance(item, dict):
+            a = item.get("action", "")
+            if a:
+                actions.append(str(a).strip())
+        elif hasattr(item, "action") and getattr(item, "action"):
+            actions.append(str(getattr(item, "action")).strip())
+    return actions
+
+
+def _induce_polymorphic_skill(skill_inducer, trajectory_data: Any, task: str,
+                              skill_config: Dict[str, Any]):
+    """Drive the polymorphic inducer for a single trajectory.
+
+    Resolves ``domain``/``site`` from skill_config (falling back to trajectory metadata),
+    then calls :meth:`PolymorphicInducer.induce`.
+    """
+    action_strings = _trajectory_action_strings(trajectory_data)
+    if not action_strings:
+        logger.warning("Polymorphic induction: no actions in trajectory")
+        return None
+
+    meta = {}
+    if isinstance(trajectory_data, dict):
+        meta = trajectory_data.get("metadata", {}) or {}
+    domain = skill_config.get("domain") or meta.get("domain") or "web"
+    site = skill_config.get("site") or meta.get("site") or "site"
+
+    return skill_inducer.induce(
+        task=task,
+        trajectory_actions=action_strings,
+        domain=domain,
+        site=site,
+    )
+
+
+async def judge_trajectory_success(trajectory_path: str, judge_config: Dict[str, Any],
                                  judge_method: str = "webjudge_general",
                                  score_threshold: int = 3) -> bool:
     """Use LLM judge to determine if trajectory was successful."""
@@ -188,18 +283,29 @@ async def process_task_for_skills(
         
         # Initialize skill inducer
         storage_path = skill_config.get("storage_path", "./learned_skills/")
+        use_polymorphism = skill_config.get("use_polymorphism", False)
         skill_inducer = get_skill_inducer(
             storage_path=storage_path,
             min_actions=skill_config.get("min_actions", 2),
-            max_actions=skill_config.get("max_actions", 8)
+            max_actions=skill_config.get("max_actions", 8),
+            use_polymorphism=use_polymorphism,
+            judge_model=judge_config,
         )
-        
+
         # Load trajectory and induce skill
         trajectory_data = load_trajectory_data(trajectory_path)
-        skill = skill_inducer.induce_skill(trajectory_data, task)
-        
+        if use_polymorphism:
+            skill = _induce_polymorphic_skill(
+                skill_inducer, trajectory_data, task, skill_config
+            )
+        else:
+            skill = skill_inducer.induce_skill(trajectory_data, task)
+
         if skill:
-            logger.info(f"  ✓ Induced skill: {skill.name} (success_count: {skill.success_count})")
+            success_count = getattr(
+                skill, "success_count", getattr(getattr(skill, "metadata", None), "success_count", 1)
+            )
+            logger.info(f"  ✓ Induced skill: {skill.name} (success_count: {success_count})")
             return skill
         else:
             logger.info(f"  - No skill induced from trajectory")
