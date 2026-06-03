@@ -9,8 +9,6 @@ import os
 from gymnasium.spaces import Space
 from browsergym.core.spaces import AnyDict
 from playwright.sync_api import BrowserContext, Page
-from polyskill.utils import orbot_extension_utils
-
 dotenv.load_dotenv()
 
 _INIT_SCRIPT_PATH = os.path.join(
@@ -29,9 +27,6 @@ def extra_obs(
     obs = {}
     width = page.evaluate("()=> window.innerWidth")
     height = page.evaluate("()=> window.innerHeight")
-    obs["polyskill_root_element"] = orbot_extension_utils.get_web_state_element(
-        browser_context, page
-    )
     obs["polyskill_viewport_size"] = {
         "width": width,
         "height": height,
@@ -46,7 +41,7 @@ def make(
     pw_chromium_kwargs: dict = {},
     **kwargs: Any,
 ) -> Env:
-    """Creates a gymnasium environment with Orby init script installed and new observation space configured."""
+    """Creates a gymnasium environment with the PolySkill init script installed and new observation space configured."""
     with open(_INIT_SCRIPT_PATH, "r") as f:
         init_script = f.read()
     pw_chromium_kwargs["args"] = pw_chromium_kwargs.get("args", []) + [
@@ -63,6 +58,5 @@ def make(
         **kwargs,
     )
 
-    env.observation_space["polyskill_root_element"] = AnyDict()
     env.observation_space["polyskill_viewport_size"] = AnyDict()
     return env

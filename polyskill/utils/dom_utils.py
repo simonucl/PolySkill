@@ -327,24 +327,24 @@ def find_element_by_bid(
 
 def compress_dom(
     root_element: element_pb2.Element,
-    orbot_dom_options: dict[str, Any],
+    dom_options: dict[str, Any],
     token_counter: Callable[[str], int],
     max_tokens: int,
 ) -> str:
     # make a copy so that the original options are not updated
-    orbot_dom_options = {key: orbot_dom_options[key] for key in orbot_dom_options}
-    orbot_dom_options["compact"] = True
-    orbot_dom_options["keep_closing_tag"] = False
-    orbot_dom_options["skip_visibility_check"] = False
-    html = html_to_string(root_element, **orbot_dom_options)
+    dom_options = {key: dom_options[key] for key in dom_options}
+    dom_options["compact"] = True
+    dom_options["keep_closing_tag"] = False
+    dom_options["skip_visibility_check"] = False
+    html = html_to_string(root_element, **dom_options)
     # TODO: consider moving text hints outside this function
     if token_counter(html) <= max_tokens:
         return (
             "The below HTML only shows elements that are visible in the screenshot. Scroll to reveal more contents.\n"
             + html
         )
-    orbot_dom_options["keep_bid_for_select_only"] = True
-    html = html_to_string(root_element, **orbot_dom_options)
+    dom_options["keep_bid_for_select_only"] = True
+    html = html_to_string(root_element, **dom_options)
     if token_counter(html) <= max_tokens:
         return (
             "The below HTML only shows elements that are visible in the screenshot. Scroll to reveal more contents.\n"

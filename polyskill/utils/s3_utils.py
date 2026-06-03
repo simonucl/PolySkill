@@ -5,10 +5,6 @@ import pandas as pd
 from botocore.exceptions import ClientError
 from urllib.parse import urlparse
 from functools import lru_cache
-from fm.trajectory_data_pb2 import TrajectoryData
-
-# TODO: look into xz compression for the trajectory data based on https://github.com/orby-ai-engineering/digital-agent/pull/160
-
 def load_s3_object_as_bytes(s3_uri: str) -> bytes:
     """
     Load an S3 object as bytes.
@@ -51,21 +47,6 @@ def upload_file_to_s3(local_file_path: str, s3_uri: str) -> None:
     
     with open(local_file_path, 'rb') as f:
         s3_client.put_object(Bucket=bucket, Key=key, Body=f)
-
-
-def load_trajectory_data_from_s3(td_s3_path: str) -> TrajectoryData:
-    td_bytes = load_s3_object_as_bytes(td_s3_path)
-    td = TrajectoryData()
-    td.ParseFromString(td_bytes)
-    return td
-
-
-def upload_trajectory_data_to_s3(td: TrajectoryData, td_s3_path: str) -> None:
-    """
-    Upload a TrajectoryData object to an S3 location.
-    """
-    td_bytes = td.SerializeToString()
-    upload_bytes_to_s3(td_bytes, td_s3_path)
 
 
 def get_or_cache_s3_object(s3_uri: str, local_cache_dir: str = ".cache") -> str:
