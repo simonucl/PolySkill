@@ -29,13 +29,22 @@ PolySkill introduces a novel approach to web agent skill learning inspired by po
 - Improve performance with 1.3-1.8x gains over existing methods
 - Self-improve through autonomous exploration
 
+## What's in this release
+
+- **Clean-room harness** built on public [BrowserGym](https://github.com/ServiceNow/BrowserGym) + [litellm](https://github.com/BerriAI/litellm) — zero internal dependencies.
+- **Supported benchmarks**: WebArena (Dockerized sites) and MiniWoB (no-Docker smoke test).
+- **Mind2Web**: entry-point and configs are included and validate, but live evaluation is deferred (raises a clear documented error).
+- All four paper models route through a single `FoundationModel` litellm client: GPT-4.1, Claude 3.7 Sonnet, Qwen3-Coder-480B-A35B, GLM-4.5.
+
+---
+
 ## 📦 Installation
 
 ### Prerequisites
 
 - Python 3.9+
-- Node.js 18+ (for BrowserGym)
 - Chrome/Chromium browser
+- An `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY`
 
 ### Quick Install
 
@@ -44,8 +53,9 @@ PolySkill introduces a novel approach to web agent skill learning inspired by po
 git clone --recursive https://github.com/simonucl/PolySkill.git
 cd PolySkill
 
-# Or if already cloned, initialize submodules
-git submodule update --init --recursive
+# Create and activate a conda environment
+conda create -n polyskill python=3.10 -y
+conda activate polyskill
 
 # Install dependencies
 pip install -r requirements.txt
@@ -53,24 +63,42 @@ pip install -r requirements.txt
 # Install in development mode
 pip install -e .
 
-# Setup BrowserGym
-bash setup_browsergym.sh
+# Install the Playwright browser used by BrowserGym
+playwright install chromium
 ```
 
 ### Environment Variables
 
-Create a `.env` file with your API keys:
+Copy `.env.example` to `.env` and fill in your values:
 
 ```bash
-# For OpenAI models
-OPENAI_API_KEY=your_openai_key
+cp .env.example .env
+```
 
-# For Anthropic models
+Key variables:
+
+```bash
+# Proprietary model providers
+OPENAI_API_KEY=your_openai_key
 ANTHROPIC_API_KEY=your_anthropic_key
 
-# Optional: For other open source models in OpenRouter (Qwen3-Coder-480B-A35B, GLM-4.5)
-# OPENROUTER_API_KEY=your_openrouter_key
-# Skip this if you are hosting your own models via vllm/sglang
+# Open-source models (Qwen3-Coder / GLM-4.5) via SGLang or OpenRouter
+POLYSKILL_OSS_API_BASE=http://localhost:30000/v1   # or https://openrouter.ai/api/v1
+POLYSKILL_OSS_API_KEY=EMPTY                        # or your OpenRouter key
+POLYSKILL_QWEN_SERVED_NAME=qwen3-coder-480b-a35b
+POLYSKILL_GLM_SERVED_NAME=glm-4.5
+
+# WebArena site URLs (see docs/WEBARENA.md)
+WA_SHOPPING=http://localhost:7770
+WA_SHOPPING_ADMIN=http://localhost:7780
+WA_REDDIT=http://localhost:9999
+WA_GITLAB=http://localhost:8023
+WA_WIKIPEDIA=http://localhost:8888
+WA_MAP=http://localhost:3000
+WA_HOMEPAGE=http://localhost:4399
+
+# MiniWoB smoke test
+MINIWOB_URL=http://localhost:8080/miniwob/
 ```
 
 ### Hosting Open-Source Models (Qwen3-Coder-480B-A35B, GLM-4.5)
@@ -101,89 +129,57 @@ uv pip install "sglang" --prerelease=allow
 
 ## 🚀 Quick Start
 
-### 1. Mind2Web Experiments
+### 1. WebArena Experiments
 
-Run PolySkill on Mind2Web benchmark:
-
-```bash
-# Single model, cross-task setting
-./examples/run_mind2web.sh gpt-4 cross-task
-
-# All models on all settings
-./examples/run_all_mind2web_models.sh cross-task
-```
-
-Available settings:
-- `cross-task`: Generalization to new tasks on seen websites
-- `cross-website`: Generalization to new websites in seen domains
-- `cross-domain`: Generalization to entirely new domains
-
-### 2. WebArena Experiments
-
-Run PolySkill on WebArena benchmark:
+Stand up the Dockerized WebArena sites first (see [docs/WEBARENA.md](docs/WEBARENA.md)), then:
 
 ```bash
-# Single category with GPT-4
-./examples/run_webarena.sh gpt-4 shopping
-
-# All models on all categories
-./examples/run_all_webarena_models.sh all
+# Shopping category with GPT-4.1
+python -m polyskill.experiments.webarena.run_webarena \
+    --config examples/configs/webarena_polyskill_gpt4.yaml \
+    --category shopping \
+    --model gpt-4.1
 ```
 
-Available categories:
-- `shopping`: E-commerce site (187 tasks)
-- `admin`: CMS admin panel (182 tasks)
-- `reddit`: Forum (106 tasks)
-- `gitlab`: Development platform (180 tasks)
-- `map`: OpenStreetMap (109 tasks)
-- `cross`: Cross-website tasks (48 tasks)
-- `all`: All categories
+Available `--category` values: `shopping`, `admin`, `reddit`, `gitlab`, `map`, `cross`, `all`.
 
-### 3. Self-Proposing Exploration
+### 2. Self-Proposing Exploration
 
-Let the agent autonomously explore and learn skills:
+Let the agent autonomously explore and learn skills (WebArena shopping backend):
 
 ```bash
-# 🛒 Shopping domain (replicates Table 2 from paper)
-./examples/run_self_proposing_shopping.sh 150
-
-# 💻 Git platforms (replicates Table 8 from paper)
-./examples/run_self_proposing_git.sh 100
+# Shopping domain (replicates Table 2 from paper)
+python -m polyskill.experiments.self_proposing.run_self_proposing \
+    --config examples/configs/self_proposing_shopping_gpt4.yaml \
+    --domain shopping \
+    --iterations 150 \
+    --model gpt-4.1
 ```
+
+### 3. MiniWoB Smoke Test (no Docker required)
+
+```bash
+# Serve the MiniWoB++ HTML files locally, then:
+export MINIWOB_URL=http://localhost:8080/miniwob/
+pytest -m "not llm" tests/
+```
+
+### 4. Mind2Web (deferred)
+
+Mind2Web configs and entry-points are included and parse correctly, but live evaluation
+raises a clear "documented-only" error in this release. Use WebArena or MiniWoB for now.
 
 ---
 
 ## 📊 Reproducing Paper Results
 
-### Mind2Web (Table 5, Table 6)
-
-```bash
-# GPT-4.1 on all settings
-python -m polyskill.experiments.mind2web.run_mind2web \
-    --config examples/configs/mind2web_polyskill_gpt4.yaml \
-    --setting cross-task \
-    --model gpt-4.1
-
-# Claude-3.7-Sonnet
-python -m polyskill.experiments.mind2web.run_mind2web \
-    --config examples/configs/mind2web_polyskill_claude.yaml \
-    --setting cross-website \
-    --model claude-3.7-sonnet
-
-# Open-source models (Qwen3, GLM-4.5)
-python -m polyskill.experiments.mind2web.run_mind2web \
-    --config examples/configs/mind2web_polyskill_qwen.yaml \
-    --setting cross-domain \
-    --model qwen3-coder-480b-a35b
-```
-
 ### WebArena (Table 7)
 
 ```bash
 # Run all models on shopping category
-for model in gpt-4.1 claude-3.7-sonnet qwen3-coder-480b-a35b glm-4.5; do
+for model in gpt-4.1 claude-3-7-sonnet-20250219 qwen3-coder-480b-a35b glm-4.5; do
     python -m polyskill.experiments.webarena.run_webarena \
-        --config examples/configs/webarena_polyskill_${model}.yaml \
+        --config examples/configs/webarena_polyskill_gpt4.yaml \
         --category shopping \
         --model $model
 done
@@ -192,20 +188,26 @@ done
 ### Self-Proposing Exploration (Table 2, Table 8)
 
 ```bash
-# 🛒 Shopping domain (Table 2)
+# Shopping domain (Table 2)
 python -m polyskill.experiments.self_proposing.run_self_proposing \
     --config examples/configs/self_proposing_shopping_gpt4.yaml \
     --domain shopping \
     --iterations 150 \
     --model gpt-4.1
 
-# 💻 Developer tools (Table 8)
+# Developer tools (Table 8)
 python -m polyskill.experiments.self_proposing.run_self_proposing \
     --config examples/configs/self_proposing_git_gpt4.yaml \
     --domain dev_tools \
     --iterations 100 \
     --model gpt-4.1
 ```
+
+### Mind2Web (Table 5, Table 6) — Deferred
+
+Mind2Web evaluation is not available in this release. The entry-points and configs validate
+correctly but raise a documented error when run. WebArena numbers from the paper are
+reproducible with the commands above.
 
 ---
 
