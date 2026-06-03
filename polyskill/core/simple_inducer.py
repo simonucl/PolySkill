@@ -46,17 +46,28 @@ class Skill:
         return cls(**data)
 
 
+class _KnowledgeBase:
+    """Inner object exposing a read-only view of tested/stored skills."""
+
+    def __init__(self, inducer: 'SimpleSkillInducer') -> None:
+        self._inducer = inducer
+
+    def get_tested_skills(self) -> List[Skill]:
+        """Return all currently stored skills (treated as tested/validated)."""
+        return self._inducer.skills.copy()
+
+
 class SimpleSkillInducer:
     """
     Simple skill inducer that extracts action patterns from trajectories.
-    
+
     Key principles:
     - Simple pattern matching
     - No complex ML - just basic heuristics
     - Fast and hackable
     - JSON-based storage
     """
-    
+
     def __init__(
         self,
         storage_path: str = "./learned_skills/",
@@ -67,10 +78,17 @@ class SimpleSkillInducer:
         self.min_actions = min_actions
         self.max_actions = max_actions
         self.skills_file = self.storage_path / "skills.json"
-        
+        self._state_file = self.storage_path / "inducer_state.json"
+
         # Ensure storage directory exists
         self.storage_path.mkdir(parents=True, exist_ok=True)
-        
+
+        # Induction history: list of dicts recording each induction event
+        self.induction_history: List[Dict[str, Any]] = []
+
+        # Knowledge-base accessor
+        self.knowledge_base = _KnowledgeBase(self)
+
         # Load existing skills
         self.skills = self._load_skills()
         
@@ -285,26 +303,21 @@ class SimpleSkillInducer:
         """Get all current skills."""
         return self.skills.copy()
     
-    def get_skills_for_task(self, task: str) -> List[Skill]:
-        """Get skills that might be relevant for a task."""
-        # Simple relevance: check if any task example contains similar words
+    def _get_relevant_skills_by_overlap(self, task: str) -> List[Skill]:
+        """Internal: word-overlap relevance filter (preserves original logic)."""
         relevant_skills = []
         task_lower = task.lower()
-        
+
         for skill in self.skills:
-            # Check task examples
             for example in skill.task_examples:
                 example_lower = example.lower()
-                # Simple word overlap
                 task_words = set(task_lower.split())
                 example_words = set(example_lower.split())
                 overlap = task_words.intersection(example_words)
-                
-                if len(overlap) >= 2:  # At least 2 words in common
+                if len(overlap) >= 2:
                     relevant_skills.append(skill)
                     break
-        
-        # Sort by success count (most successful first)
+
         relevant_skills.sort(key=lambda s: s.success_count, reverse=True)
         return relevant_skills
     
@@ -312,9 +325,9 @@ class SimpleSkillInducer:
         """Export a summary of learned skills."""
         if not self.skills:
             return "No skills learned yet."
-        
+
         summary = f"Learned Skills Summary ({len(self.skills)} skills):\n\n"
-        
+
         for i, skill in enumerate(self.skills, 1):
             summary += f"{i}. {skill.name} (ID: {skill.id})\n"
             summary += f"   - Success count: {skill.success_count}\n"
@@ -323,5 +336,141 @@ class SimpleSkillInducer:
             if len(skill.task_examples) > 3:
                 summary += f"     ... and {len(skill.task_examples) - 3} more\n"
             summary += "\n"
-        
+
         return summary
+
+    # ------------------------------------------------------------------
+    # Extended API for agent integration
+    # ------------------------------------------------------------------
+
+    def save_state(self) -> None:
+        """Persist skills (via existing mechanism) and induction_history."""
+        self._save_skills()
+        state = {
+            'induction_history': self.induction_history,
+            'metadata': {
+                'saved_at': datetime.now().isoformat()
+            }
+        }
+        with open(self._state_file, 'w') as f:
+            json.dump(state, f, indent=2)
+        logger.info(f"Saved inducer state to {self._state_file}")
+
+    def load_state(self) -> None:
+        """Load skills and induction_history from storage (no-op if absent)."""
+        self.skills = self._load_skills()
+        if not self._state_file.exists():
+            return
+        try:
+            with open(self._state_file, 'r') as f:
+                state = json.load(f)
+            self.induction_history = state.get('induction_history', [])
+            logger.info(f"Loaded inducer state ({len(self.induction_history)} history entries)")
+        except Exception as e:
+            logger.warning(f"Failed to load inducer state: {e}")
+
+    def record_skill_usage(self, action: str, success: bool) -> None:
+        """Increment usage/success counter on the skill whose name appears in *action*.
+
+        Persists updated skills. Safe to call when no matching skill is found.
+        """
+        action_lower = action.lower()
+        matched = False
+        for skill in self.skills:
+            if skill.name.lower() in action_lower:
+                skill.success_count += (1 if success else 0)
+                matched = True
+                break
+        if matched:
+            self._save_skills()
+
+    def induce_skills_from_agent_state(
+        self,
+        actions: List[str],
+        task: str,
+        success: bool
+    ) -> Optional[Skill]:
+        """Induce a skill from a list of action strings and a task description.
+
+        Only induces when *success* is True.  Appends an entry to
+        *induction_history* regardless of whether a skill was actually stored.
+
+        Args:
+            actions: Ordered list of action strings executed by the agent.
+            task: Natural-language task description.
+            success: Whether the task was completed successfully.
+
+        Returns:
+            The induced :class:`Skill` instance, or ``None``.
+        """
+        skill = None
+        if success:
+            # Convert plain strings into the dict format expected by
+            # extract_skill_from_actions / induce_skill.
+            trajectory_data = {
+                'actions': [{'type': 'action', 'action': a} for a in actions]
+            }
+            skill = self.induce_skill(trajectory_data, task)
+
+        self.induction_history.append({
+            'task': task,
+            'success': success,
+            'actions_count': len(actions),
+            'skill_induced': skill.name if skill else None,
+            'timestamp': datetime.now().isoformat()
+        })
+        return skill
+
+    def get_skills_for_task(self, task: str, max_skills: int = 5) -> List[Skill]:
+        """Return up to *max_skills* stored skills relevant to *task*.
+
+        Delegates to the existing word-overlap relevance logic; falls back to
+        returning the most-recently-added (most-successful) skills when no
+        overlap is found.
+        """
+        relevant = self.get_skills_relevant_to_task(task)
+        if not relevant:
+            # Fall back: return the most-used skills
+            relevant = sorted(self.skills, key=lambda s: s.success_count, reverse=True)
+        return relevant[:max_skills]
+
+    def get_skills_relevant_to_task(self, task: str) -> List[Skill]:
+        """Alias that replicates the original word-overlap relevance logic."""
+        return self._get_relevant_skills_by_overlap(task)
+
+    def export_skills_as_actions(self) -> str:
+        """Return a Python source string containing a ``def`` for every skill.
+
+        Each skill is represented as a function whose body documents the
+        ordered action pattern.  Suitable for injecting into an agent prompt
+        as executable pseudo-code.
+        """
+        if not self.skills:
+            return "# No skills available\n"
+
+        lines: List[str] = []
+        for skill in self.skills:
+            func_name = skill.name.replace('-', '_').replace(' ', '_')
+            lines.append(f"def {func_name}():")
+            lines.append(f'    """Skill {skill.id}: {skill.name} (used {skill.success_count}x)."""')
+            for i, step in enumerate(skill.pattern, 1):
+                action_str = step.get('action', '')
+                lines.append(f"    # Step {i}: {action_str}")
+            lines.append("")
+        return "\n".join(lines)
+
+    def get_comprehensive_stats(self) -> Dict[str, Any]:
+        """Return aggregate statistics about skills and induction history."""
+        total_usage = sum(s.success_count for s in self.skills)
+        return {
+            'total_skills': len(self.skills),
+            'total_inductions': len(self.induction_history),
+            'successful_inductions': sum(
+                1 for e in self.induction_history if e.get('success')
+            ),
+            'total_usage': total_usage,
+            'average_usage_per_skill': (
+                total_usage / len(self.skills) if self.skills else 0.0
+            ),
+            'storage_path': str(self.storage_path)
+        }
