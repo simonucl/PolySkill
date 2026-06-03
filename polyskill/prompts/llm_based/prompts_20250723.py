@@ -1,4 +1,4 @@
-from polyskill.agent.utils import screenshots_differ
+from polyskill.agents.agent.utils import screenshots_differ
 
 SYSTEM_PROMPT = """You are a powerful and precise web agent, executing the following goal: {goal}.
 

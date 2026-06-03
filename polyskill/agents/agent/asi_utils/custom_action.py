@@ -2,8 +2,6 @@ import inspect
 import random
 import browsergym.core.action.utils as utils
 import pyparsing as pp
-import torch
-from sentence_transformers import SentenceTransformer
 
 from typing import Optional
 from browsergym.core.action.functions import noop
@@ -22,7 +20,7 @@ class HighLevelAction:
     function: str
     add_code: bool
 
-from polyskill.agent.asi_utils.parsers import _build_python_subset_parser
+from polyskill.agents.agent.asi_utils.parsers import _build_python_subset_parser
 
 # Parser for extracting python-like code
 python_subset_parser: pp.ParserElement = _build_python_subset_parser()
@@ -122,13 +120,18 @@ if demo_mode is None:
     
 
     def _build_retrieval_index(self):
+        # Heavy ML deps are imported lazily so the default (non-retrieval)
+        # CustomActionSet works without torch / sentence_transformers installed.
+        import torch
+        from sentence_transformers import SentenceTransformer
+
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.device = torch.device("mps" if torch.backends.mps.is_available() else self.device)
         self.retrieval_model = SentenceTransformer(self.retrieval_model_name, trust_remote_code=True).to(self.device)
         self.retrieval_max_length = 512
         action_descriptions = [self.get_action_doc(action, with_long_description=True, with_examples=True) for action in self.retrievable_action_set.values()]
         self.action_embeddings = self.retrieval_model.encode(action_descriptions, instruction="", max_length=self.retrieval_max_length, convert_to_tensor=True)
-        
+
     def retrieve_actions(self, query: str, num_retrieve: int) -> dict[str, HighLevelAction]:
         instruction = "Instruct: Given a user query, retrieve functions that could be useful to fulfill the query.\nQuery: "
         query_embedding = self.retrieval_model.encode(query, instruction=instruction, max_length=self.retrieval_max_length, convert_to_tensor=True)

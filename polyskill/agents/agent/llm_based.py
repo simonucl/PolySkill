@@ -1,13 +1,13 @@
-from polyskill.agent.utils import prepare_image_input, screenshots_differ
+from polyskill.agents.agent.utils import prepare_image_input, screenshots_differ
 from polyskill.utils.image_utils import download_image_as_numpy_array
-from polyskill.prompts.llm_based.prompts_20241119 import (
+from polyskill.prompts.llm_based.prompts_20250723 import (
     SYSTEM_PROMPT,
     GROUNDING_PROMPT_BEFORE_IMG,
     GOAL_IMAGES_PROMPT,
     ANSWER_PROMPT,
     grounding_prompt_after_img,
 )
-from .basic_agent import BasicFMAgent
+from polyskill.agents.base import BasicFMAgent
 from polyskill.utils.action_parsing_utils import extract_content_by_tags
 
 

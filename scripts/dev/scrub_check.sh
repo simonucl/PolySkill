@@ -3,7 +3,7 @@
 # A narrow allowlist permits the user-sanctioned compute-sponsor acknowledgment in README.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-BANNED='orby|orbot|digitalagent|mosaic-vllm|mosaic_vllm|s3://orby-llm|cmu\.litellm\.ai|orby-ai-engineering|fm\.trajectory_data_pb2|fm\.llm_data_pb2|fm\.action_data_pb2|pb\.v1alpha1'
+BANNED='orby|orbot|digitalagent|mosaic-vllm|mosaic_vllm|s3://orby-llm|cmu\.litellm\.ai|orby-ai-engineering|fm\.trajectory_data_pb2|fm\.llm_data_pb2|fm\.action_data_pb2|from fm import|pb\.v1alpha1'
 # Sanctioned exception (user-approved): the README acknowledgment crediting the compute sponsor.
 ALLOW='README\.md:[0-9]+:.*orby\.ai'
 HITS=$(grep -rInE "$BANNED" \

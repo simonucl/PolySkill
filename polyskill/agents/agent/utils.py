@@ -6,7 +6,6 @@ from typing import List, Dict
 import warnings
 
 from polyskill.utils.image_utils import numpy_to_base64
-from fm import llm_data_pb2
 
 HUMAN_DELIMITER = "\n\nHuman:"
 ASSISTANT_DELIMITER = "\n\nAssistant:"
@@ -113,79 +112,14 @@ def draw_coordinate_lines(image, step=100, color=(255, 0, 255)):
     return image
 
 
-def convert_messages_to_llm_interactions(
-    messages: List[Dict[str, str]],
-) -> List[llm_data_pb2.LLMMessage]:
-    """
-    Takes messages (expected input for FoundationModel.generate()) and
-    converts them into a list of llm_data_pb2.LLMMessage objects.
+def base64_to_image(b64: str):
+    """Decode a base64-encoded image string into a PIL Image."""
+    import base64
+    import io
 
-    Args:
-    messages (list): Open AI format of input messages passed into model.generate() calls
-    """
+    from PIL import Image
 
-    def convert_message_content_to_llm_content(content):
-        llm_contents = []
-        if type(content) == str:
-            return [llm_data_pb2.LLMContent(text=content)]
-        elif type(content) == list:
-            for c in content:
-                if c["type"] == "text":
-                    llm_contents.append(llm_data_pb2.LLMContent(text=str(c["text"])))
-                elif c["type"] == "image_url":
-                    # Extract the base64 part from 'data:image/...;base64,...'
-                    data_url = c["image_url"]["url"]
-                    base64_str = data_url.split(",")[1]
-
-                    llm_contents.append(llm_data_pb2.LLMContent(image_url=base64_str))
-                else:
-                    raise ValueError("Found unknown content type: ", c)
-            return llm_contents
-        raise ValueError("Could not convert content")
-
-    llm_messages = []
-    for message in messages:
-        llm_messages.append(
-            llm_data_pb2.LLMMessage(
-                # We are assuming OpenAI api format of messages
-                role=message["role"],
-                llm_contents=convert_message_content_to_llm_content(
-                    message["content"],
-                ),
-            )
-        )
-    return llm_messages
-
-
-def convert_llm_interactions_to_messages(
-    llm_messages: List[llm_data_pb2.LLMMessage],
-) -> List[Dict[str, str]]:
-    """
-    Takes a list of llm_data_pb2.LLMMessage objects and converts them into messages (expected input for FoundationModel.generate()).
-
-    Returns:
-    messages (list): Open AI format of input messages passed into model.generate() calls
-    """
-
-    def convert_llm_content_to_message_content(message: llm_data_pb2.LLMMessage):
-        llm_contents = []
-        for content in message.llm_contents:
-            if content.HasField("text"):
-                llm_content = {"type": "text", "text": content.text}
-            elif content.HasField("image_url"):
-                llm_content = {
-                    "type": "image_url",
-                    "image_url": {"url": "data:image/png;base64," + content.image_url},
-                }
-            else:
-                raise ValueError("Provide text/image LLM content")
-            llm_contents.append(llm_content)
-        return {"role": message.role, "content": llm_contents}
-
-    fm_messages = []
-    for message in llm_messages:
-        fm_messages.append(convert_llm_content_to_message_content(message))
-    return fm_messages
+    return Image.open(io.BytesIO(base64.b64decode(b64)))
 
 
 def produce_fake_details(n=3):

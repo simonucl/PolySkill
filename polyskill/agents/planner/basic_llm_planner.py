@@ -5,9 +5,10 @@ import logging
 import numpy as np
 import re
 
-from polyskill.agent import utils, Agent
+from polyskill.agents.agent import utils
+from polyskill.agents.base import Agent
 from polyskill.model import FoundationModel
-from polyskill.planner import constants
+from polyskill.agents.planner import constants
 
 
 class BasicLLMPlanner(Agent):
