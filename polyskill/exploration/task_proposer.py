@@ -128,17 +128,22 @@ class TaskProposer:
         # Determine complexity: uncovered single method → "atomic".
         return best_method, "atomic"
 
-    @staticmethod
-    def _compositional_fallback(abstract_methods: List[str]) -> str:
-        """Return a sensible compositional target method name."""
-        # Prefer well-known compositional method names if they match the domain
-        # methods available, otherwise synthesise a name.
-        candidates = ["purchase_item", "find_and_add_to_cart", "create_and_close_issue"]
-        for c in candidates:
-            # Accept any compositional candidate when all atomics are covered.
-            return c
-        # Generic fallback.
-        return "compositional"
+    # Per-domain compositional target chosen when all atomic methods are covered.
+    _COMPOSITIONAL_TARGETS: Dict[str, str] = {
+        "shopping": "purchase_item",
+        "dev_tools": "clone_and_open_issue",
+    }
+    _DEFAULT_COMPOSITIONAL = "compositional"
+
+    def _compositional_fallback(self, abstract_methods: List[str]) -> str:
+        """Return a domain-appropriate compositional target method name.
+
+        Once every atomic method on a site is covered, the proposer escalates to
+        a multi-step (compositional) goal. The target depends on the domain, e.g.
+        shopping → ``purchase_item`` (search + add + checkout), dev_tools →
+        ``clone_and_open_issue``. Unknown domains fall back to a generic name.
+        """
+        return self._COMPOSITIONAL_TARGETS.get(self.domain, self._DEFAULT_COMPOSITIONAL)
 
     def _phrase_goal(self, site: str, target_method: str, complexity: str) -> str:
         """Return a natural-language goal string.

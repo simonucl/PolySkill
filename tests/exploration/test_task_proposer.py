@@ -98,3 +98,27 @@ def test_uncovered_complexity_is_atomic():
         abstract_methods=["search_product"],
     )
     assert pt.complexity == "atomic"
+
+
+def test_compositional_fallback_is_domain_specific():
+    """Bug F: the compositional fallback must depend on the domain.
+
+    When all atomic methods are covered, shopping and dev_tools should escalate
+    to DIFFERENT compositional targets (the old code always returned the first
+    candidate regardless of domain).
+    """
+    covered = {"a": True, "b": True}
+    methods = ["a", "b"]
+
+    shop = TaskProposer(domain="shopping", model=None).propose(
+        site="webarena_shopping", coverage=covered, abstract_methods=methods
+    )
+    dev = TaskProposer(domain="dev_tools", model=None).propose(
+        site="gitlab", coverage=covered, abstract_methods=methods
+    )
+
+    assert shop.complexity == "compositional"
+    assert dev.complexity == "compositional"
+    assert shop.target_method == "purchase_item"
+    assert dev.target_method == "clone_and_open_issue"
+    assert shop.target_method != dev.target_method

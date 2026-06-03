@@ -69,6 +69,13 @@ class BasicFMAgent(Agent):
         **kw,
     ):
         if model is None:
+            # Without a model instance we need at least a provider+name to build
+            # one; otherwise FoundationModel._model_string() would crash on
+            # None.lower(). Fail fast with a clear message instead.
+            if not (model_provider and model_name):
+                raise ValueError(
+                    "BasicFMAgent requires a model or model_provider+model_name"
+                )
             model = FoundationModel(provider=model_provider, name=model_name)
         self.model = model
 
