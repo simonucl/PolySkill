@@ -217,20 +217,26 @@ We include ASI and SkillWeaver as git submodules for comparison. To run the base
 
 ```bash
 # Initialize submodules
+git clone --recursive https://github.com/simonucl/PolySkill.git
+# Or if already cloned:
 git submodule update --init --recursive
 
-# Run ASI baseline
+# Run the ASI baseline (see baselines/ASI/README.md for full setup)
 cd baselines/ASI
 pip install -r requirements.txt
-python run_experiment.py --config configs/webarena.yaml
+cd asi
+python run_online.py --experiment "asi" --website "shopping" --task_ids "21-25"
 
-# Run SkillWeaver baseline
+# Run the SkillWeaver baseline (see baselines/SkillWeaver/README.md for full setup)
 cd baselines/SkillWeaver
 pip install -r requirements.txt
-python main.py --task webarena
+python -m skillweaver.attempt_task __SHOPPING__ "your task description" \
+    --knowledge-base-path-prefix skill_library/shopping/kb
 ```
 
-For detailed baseline setup and comparison, see [baselines/README.md](baselines/README.md).
+Each baseline has its own environment requirements and WebArena URL configuration —
+follow the submodule READMEs (`baselines/ASI/README.md`, `baselines/SkillWeaver/README.md`)
+rather than the commands above verbatim. For an overview, see [baselines/README.md](baselines/README.md).
 
 **Note:** PolySkill integrates and extends ASI components in:
 - `polyskill/core/inducers/asi_inducer.py` - ASI-based skill induction with polymorphic extensions
@@ -245,29 +251,57 @@ For detailed baseline setup and comparison, see [baselines/README.md](baselines/
 ```
 polyskill/
 ├── core/                       # Skill induction engine
-│   ├── core.py                # Main skill induction logic
-│   ├── skill_storage.py       # Polymorphic skill storage
+│   ├── core.py                # Orchestrator (SkillInductionCore)
+│   ├── skill_storage.py       # Skill storage (PolySkillStorage)
+│   ├── simple_inducer.py      # Heuristic online inducer
+│   ├── online_hook.py         # Online induction hook (selects the inducer)
 │   ├── inducers/              # Skill induction strategies
+│   │   ├── polymorphic_inducer.py  # ★ Polymorphic abstraction (paper core)
 │   │   ├── pattern_inducer.py  # Pattern-based induction
-│   │   ├── polymorphic_inducer.py  # Polymorphic abstraction
 │   │   └── asi_inducer.py     # ASI-based induction (adapted)
-│   └── judge/                 # Task success verification
-├── agents/                    # Agent implementations
-│   ├── agent/                 # Base agent architecture
-│   │   ├── vlm_based.py       # Vision-language model agent
-│   │   ├── llm_based.py       # Language model agent
-│   │   └── asi_utils/         # ASI utilities (adapted)
-│   └── planner/               # Task planning
-├── experiments/               # Experiment scripts
-│   ├── mind2web/              # Mind2Web experiments
-│   ├── webarena/              # WebArena experiments
-│   └── self_proposing/        # Autonomous exploration
-├── configs/                   # Configuration files
-├── prompts/                   # Prompt templates
-├── utils/                     # Utility functions
-└── baselines/                 # Baseline methods (git submodules)
-    ├── ASI/                   # Agent Skill Induction baseline
-    └── SkillWeaver/           # SkillWeaver baseline
+│   └── judge/                 # LLM/VLM task-success judge (WebJudge)
+├── model/                      # Unified litellm model layer (FoundationModel)
+├── evaluation/                 # BrowserGym eval harness (config / loop / runner)
+├── trajectory/                 # BrowserGym-native trajectory format
+├── agents/                     # Agent implementations
+│   ├── base.py                # Agent / BasicFMAgent base classes
+│   ├── agent/                 # HSM hierarchical agent + induction wrapper
+│   └── planner/               # LLM task planner
+├── exploration/                # Self-proposing exploration (proposer/curriculum/loop)
+├── skill_induction/            # Back-compat import shims
+├── experiments/                # Entrypoints (webarena / mind2web / self_proposing)
+├── prompts/                    # Prompt templates (incl. induction/polymorphic.py)
+└── utils/                      # Utility functions
+
+baselines/                      # Baseline methods (git submodules, repo root)
+├── ASI/                        # Agent Skill Induction baseline
+└── SkillWeaver/                # SkillWeaver baseline
+```
+
+### 🧬 Polymorphic Skill Induction — the core module (ready to use)
+
+The paper's central mechanism — inducing an **abstract domain interface first**, then a
+**site-specific concrete implementation** — is implemented and tested. Where to look:
+
+| What | Where |
+|---|---|
+| Inducer (`PolymorphicInducer`) | [`polyskill/core/inducers/polymorphic_inducer.py`](polyskill/core/inducers/polymorphic_inducer.py) |
+| Abstract-first induction prompt | [`polyskill/prompts/induction/polymorphic.py`](polyskill/prompts/induction/polymorphic.py) |
+| Online selection (config-driven) | [`polyskill/core/online_hook.py`](polyskill/core/online_hook.py) — used when `skill_induction.use_polymorphism: true` |
+| Runnable demo (no API key needed) | [`examples/demo_polymorphic_induction.py`](examples/demo_polymorphic_induction.py) |
+| Unit tests | [`tests/core/test_polymorphic_inducer.py`](tests/core/test_polymorphic_inducer.py) |
+
+Try it in ~5 seconds (offline; a canned model response is fed through the real pipeline):
+
+```bash
+python examples/demo_polymorphic_induction.py            # offline demo
+python examples/demo_polymorphic_induction.py --live     # real LLM call (OPENAI_API_KEY)
+```
+
+Or from Python:
+
+```python
+from polyskill import PolymorphicInducer  # top-level export
 ```
 
 ### Polymorphic Skill Structure

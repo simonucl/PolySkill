@@ -32,26 +32,32 @@ git submodule update --init --recursive
 
 ## Running Baselines
 
+Each submodule is an independent project with its own environment, dependencies, and
+WebArena URL configuration — **follow the submodule's own README for setup**. The
+commands below are the real entrypoints as of the pinned submodule commits.
+
 ### ASI
 
 ```bash
 cd baselines/ASI
-# Follow the setup instructions in ASI/README.md
+# Full setup: baselines/ASI/README.md (browsergym 0.10.2, playwright, WebArena URLs)
 pip install -r requirements.txt
 
-# Run ASI experiments
-python run_experiment.py --config configs/webarena.yaml
+# Run ASI online skill induction on WebArena shopping tasks
+cd asi
+python run_online.py --experiment "asi" --website "shopping" --task_ids "21-25"
 ```
 
 ### SkillWeaver
 
 ```bash
 cd baselines/SkillWeaver
-# Follow the setup instructions in SkillWeaver/README.md
+# Full setup: baselines/SkillWeaver/README.md (API keys, WebArena URLs)
 pip install -r requirements.txt
 
-# Run SkillWeaver experiments
-python main.py --task webarena
+# Attempt a task with a learned skill library (see its README for exploration/practice)
+python -m skillweaver.attempt_task __SHOPPING__ "your task description" \
+    --knowledge-base-path-prefix skill_library/shopping/kb
 ```
 
 ## Comparison with PolySkill

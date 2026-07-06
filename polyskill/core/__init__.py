@@ -25,7 +25,8 @@ from .inducers import (
     LLMProvider,
     ASIInducer,
     ASIConfig,
-    PatternInducer
+    PatternInducer,
+    PolymorphicInducer,
 )
 
 # Enhanced storage with backward compatibility
@@ -75,6 +76,7 @@ __all__ = [
     'ASIInducer',
     'ASIConfig',
     'PatternInducer',
+    'PolymorphicInducer',
     'SimpleSkillInducer',  # Backward compatibility
     
     # Storage
