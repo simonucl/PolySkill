@@ -5,8 +5,12 @@
 -> load_trajectory -> skill induction) with ONLY the LLM and the browser stubbed.
 It needs no API keys and no MiniWoB HTML, and proves the harness wiring is intact.
 
-`test_miniwob_real` runs a genuine BrowserGym MiniWoB episode with a real model;
-it is skipped unless both OPENAI_API_KEY and MINIWOB_URL are set.
+`test_webarena_real` runs a genuine BrowserGym WebArena shopping episode with a
+real model; skipped unless OPENAI_API_KEY and WA_SHOPPING are set.
+
+`test_mind2web_real` runs a live Mind2Web openended task (best-effort guessed URL)
+and asserts the harness degrades gracefully into a readable, judge-able trajectory;
+skipped unless OPENAI_API_KEY is set and data/mind2web/cross_task.json exists.
 """
 import os
 import numpy as np
@@ -15,6 +19,10 @@ import pytest
 from polyskill.evaluation import eval_loop
 from polyskill.evaluation.eval_config import AgentConfig, BenchmarkConfig
 from polyskill.trajectory import load_trajectory
+
+_M2W_SPLIT = os.path.join(
+    os.path.dirname(__file__), "..", "..", "data", "mind2web", "cross_task.json"
+)
 
 
 class _FakeEnv:
@@ -117,22 +125,71 @@ def test_full_pipeline_stubbed(tmp_path, monkeypatch):
 @pytest.mark.llm
 @pytest.mark.e2e
 @pytest.mark.skipif(
-    not (os.getenv("OPENAI_API_KEY") and os.getenv("MINIWOB_URL")),
-    reason="needs OPENAI_API_KEY and MINIWOB_URL for a real MiniWoB episode",
+    not (os.getenv("OPENAI_API_KEY") and os.getenv("WA_SHOPPING")),
+    reason="needs OPENAI_API_KEY and WA_SHOPPING for a real WebArena shopping episode",
 )
-def test_miniwob_real(tmp_path):
-    import gymnasium as gym
+def test_webarena_real(tmp_path):
+    from polyskill.evaluation import eval_runner
 
-    env_ids = [e for e in gym.envs.registry if "miniwob" in e]
-    assert env_ids, "no miniwob envs registered"
-    env_id = sorted(env_ids)[0]
-    reward = eval_loop.run_example(
-        env_id, None,
-        AgentConfig(name="hsm_v3", model={"provider": "openai", "name": "gpt-4.1"}),
-        BenchmarkConfig(dataset="miniwob", max_steps=10, headless=True),
-        debug_dirs=[str(tmp_path / "mini")], timeout=120,
+    env_ids, task_kwargs = eval_runner.get_env_ids_and_task_kwargs(
+        BenchmarkConfig(dataset="webarena", category="shopping", max_examples=1),
+        shuffle_seed=0,
     )
-    # The episode runs and produces a readable trajectory regardless of solve outcome.
-    traj = load_trajectory(str(tmp_path / "mini"))
+    assert env_ids, "no WebArena shopping env resolved"
+    env_id = env_ids[0]
+
+    reward = eval_loop.run_example(
+        env_id,
+        None if not task_kwargs else task_kwargs[0],
+        AgentConfig(name="hsm_v3", model={"provider": "openai", "name": "gpt-4.1"}),
+        BenchmarkConfig(dataset="webarena", category="shopping", max_steps=10, headless=True),
+        debug_dirs=[str(tmp_path / "wa")], timeout=180,
+    )
+    # Runs and produces a readable trajectory regardless of solve outcome.
+    traj = load_trajectory(str(tmp_path / "wa"))
     assert isinstance(reward, float)
     assert len(traj.steps) >= 1
+
+
+@pytest.mark.llm
+@pytest.mark.e2e
+@pytest.mark.skipif(
+    not (os.getenv("OPENAI_API_KEY") and os.path.exists(_M2W_SPLIT)),
+    reason="needs OPENAI_API_KEY and data/mind2web/cross_task.json for a live Mind2Web task",
+)
+def test_mind2web_real(tmp_path):
+    from polyskill.evaluation import eval_runner
+    from polyskill.skill_induction.online_hook import judge_trajectory_success_sync
+
+    env_ids, task_kwargs = eval_runner.get_env_ids_and_task_kwargs(
+        BenchmarkConfig(dataset="mind2web", setting="cross-task", max_examples=1),
+        shuffle_seed=0,
+    )
+    assert env_ids == ["browsergym/openended"]
+    assert task_kwargs and task_kwargs[0].get("goal")
+
+    out_dir = str(tmp_path / "m2w")
+    reward = eval_loop.run_example(
+        env_ids[0],
+        task_kwargs[0],
+        AgentConfig(name="hsm_v3", model={"provider": "openai", "name": "gpt-4.1"}),
+        # Tight budget: the guessed start URL may not even load -- the harness must
+        # still degrade gracefully into a trajectory dir with a summary.
+        BenchmarkConfig(dataset="mind2web", setting="cross-task", max_steps=6, headless=True),
+        debug_dirs=[out_dir], timeout=180,
+    )
+    assert isinstance(reward, float)
+    # Harness produced a readable trajectory + summary even if the site failed.
+    assert os.path.exists(os.path.join(out_dir, "summary_info.json"))
+    traj = load_trajectory(out_dir)
+    assert traj.goal == task_kwargs[0]["goal"]
+
+    # The judge runs against the produced trajectory and returns a boolean verdict
+    # (this is the paper's judge-based success signal).
+    verdict = judge_trajectory_success_sync(
+        trajectory_path=out_dir,
+        judge_config={"provider": "openai", "name": "gpt-4.1", "temperature": 0.0},
+        judge_method="webjudge_online_mind2web",
+        score_threshold=3,
+    )
+    assert isinstance(verdict, bool)
