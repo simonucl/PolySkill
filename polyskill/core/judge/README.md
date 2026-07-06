@@ -208,7 +208,7 @@ python judge/evaluate_trajectory.py \
 
 ## Integration with Digital Agent
 
-The judge module is designed to work seamlessly with trajectory data from `orby/digitalagent/evaluation/eval_loop.py`:
+The judge module is designed to work seamlessly with trajectory data produced by `polyskill.evaluation.eval_loop`:
 
 1. **Trajectory Format**: Reads `trajectory.pb.xz` files containing `TrajectoryData` protobuf objects
 2. **Screenshot Extraction**: Automatically extracts screenshots from action data
@@ -225,7 +225,7 @@ python scripts/run_eval.py scripts/eval_configs/sanity_check.yaml
 2. Evaluate results with LLM judge:
 ```bash
 python judge/batch_evaluate.py \
-  --trajectory_dir s3://orby-llm/browsergym_eval/test_run \
+  --trajectory_dir ./results/browsergym_eval/test_run \
   --method webvoyager \
   --output_dir judge_results
 ```

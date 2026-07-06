@@ -11,10 +11,10 @@ from typing import Type, Optional, Dict, Any, List, Tuple
 from copy import deepcopy
 from datetime import datetime
 
-from polyskill.agent.hsm_v3_agent_asi import HsmV3ASIAgent, _ExecutorAgent
+from polyskill.agents.agent.hsm_agent import HsmV3ASIAgent, _ExecutorAgent
 from polyskill.model import FoundationModel
-from polyskill.agent.asi_utils.utils import parse_model_configs, ASIAgentMixin
-from polyskill.skill_induction import SimpleSkillInducer
+from polyskill.agents.agent.asi_utils.utils import parse_model_configs, ASIAgentMixin
+from polyskill.core.simple_inducer import SimpleSkillInducer
 
 logger = logging.getLogger(__name__)
 
@@ -150,10 +150,13 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
         self.current_goal = None
         self.task_completed_successfully = False
     
-    def reset(self, goal, html, screenshot, goal_image_urls=[], task_id: Optional[str] = None):
+    def reset(self, goal, html=None, screenshot=None, goal_image_urls=None, task_id: Optional[str] = None):
         """
         Reset the agent for a new task.
-        
+
+        ``html``/``screenshot`` default to None so callers (e.g. eval_loop) can
+        reset with just a goal on axtree-only WebArena rollouts.
+
         Args:
             goal: Task goal description
             html: Initial HTML content
@@ -161,7 +164,7 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
             goal_image_urls: Goal image URLs
             task_id: Optional task identifier for skill induction
         """
-        super().reset(goal, html, screenshot, goal_image_urls)
+        super().reset(goal, html, screenshot, goal_image_urls or [])
         
         # Setup for skill induction
         self.current_task_id = task_id or f"task_{len(self.skill_inducer.induction_history) if self.skill_inducer else 0}"
@@ -184,34 +187,36 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
             Skill induction results if performed, None otherwise
         """
         self.task_completed_successfully = success
-        
+
         if not self.enable_skill_induction or not success or not self.skill_inducer:
             return None
-        
+
         logger.info(f"Task {self.current_task_id} completed successfully, attempting skill induction...")
-        
+
         try:
-            # Perform skill induction from current agent state
-            induction_result = self.skill_inducer.induce_skills_from_agent_state(
-                agent_state_dict=self.get_state_dict(),
-                task_id=self.current_task_id,
-                goal=self.current_goal,
-                screenshot_paths=screenshot_paths
+            # Perform skill induction from the executed action history.
+            actions = list(getattr(self, "action_history", []))
+            skill = self.skill_inducer.induce_skills_from_agent_state(
+                actions=actions,
+                task=self.current_goal or "",
+                success=success,
             )
-            
-            # Auto-export skills if enabled and new skills were learned
-            if (self.auto_export_skills and 
-                self.skill_export_path and 
-                induction_result.get('skills_added_to_kb', 0) > 0):
-                
+
+            induction_result: Dict[str, Any] = {
+                "skill_induced": skill.name if skill is not None else None,
+                "actions_count": len(actions),
+            }
+
+            # Auto-export skills if a new skill was learned.
+            if self.auto_export_skills and self.skill_export_path and skill is not None:
                 self._export_skills_to_action_file()
-            
+
             # Save inducer state
             self.skill_inducer.save_state()
-            
+
             logger.info(f"Skill induction completed: {induction_result}")
             return induction_result
-            
+
         except Exception as e:
             logger.error(f"Skill induction failed: {e}")
             return {'error': str(e)}
@@ -250,22 +255,26 @@ class HsmV3ASIAgentWithInduction(HsmV3ASIAgent):
         
         try:
             # Create directory if it doesn't exist
-            os.makedirs(os.path.dirname(self.skill_export_path), exist_ok=True)
-            
-            # Export skills
-            self.skill_inducer.export_skills_as_actions(self.skill_export_path)
-            
+            export_dir = os.path.dirname(self.skill_export_path)
+            if export_dir:
+                os.makedirs(export_dir, exist_ok=True)
+
+            # Export skills as a Python source string and write it to the file.
+            skills_source = self.skill_inducer.export_skills_as_actions()
+            with open(self.skill_export_path, "w") as f:
+                f.write(skills_source)
+
             # Reload the action set to include new skills
             if hasattr(self, 'action_set'):
-                from polyskill.agent.asi_utils.utils import initialize_custom_action_set
+                from polyskill.agents.agent.asi_utils.utils import initialize_custom_action_set
                 self.action_set = initialize_custom_action_set(self.skill_export_path)
-                
+
                 # Update executor's action set too
                 if hasattr(self.executor, 'action_set'):
                     self.executor.action_set = self.action_set
-            
+
             logger.info(f"Skills exported to {self.skill_export_path} and action set updated")
-            
+
         except Exception as e:
             logger.error(f"Failed to export skills: {e}")
     

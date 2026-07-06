@@ -5,13 +5,13 @@ METHODS=(
 )
 
 for method in "${METHODS[@]}"; do
-    mkdir -p judge_results_orby_llm/$method
+    mkdir -p ./judge_results/$method
     python -m judge.batch_evaluate \
-        --trajectory_dir orby-llm/browsergym_eval/test-onO4uZ_2025-07-25_09-38-16/webarena_qwen3_coder_qwen3_coder/browsergym \
+        --trajectory_dir ./results/browsergym_eval/test_run/browsergym \
         --method $method \
         --limit 8 \
         --model_provider openai \
         --model_name gpt-4o \
-        --output_dir judge_results_orby_llm/$method \
+        --output_dir ./judge_results/$method \
         --max_concurrent 8
 done

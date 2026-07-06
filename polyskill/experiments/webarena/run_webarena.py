@@ -12,14 +12,9 @@ WebArena includes realistic websites across multiple categories:
 - Cross-website tasks
 """
 
-import sys
-import os
 import argparse
 
-# Add parent directory to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
-
-from experiments.run_eval_with_skill_induction import SkillInductionEvaluator
+from polyskill.experiments.run_eval_with_skill_induction import SkillInductionEvaluator
 
 
 def main():
@@ -40,24 +35,21 @@ def main():
     parser.add_argument(
         "--model",
         type=str,
-        default="gpt-4",
-        help="Model to use (gpt-4, claude-3.7-sonnet, qwen3-coder, glm-4.5)"
+        default="gpt-4.1",
+        help="Model to use (gpt-4.1, claude-3-7-sonnet-20250219, qwen3-coder-480b-a35b, glm-4.5)"
     )
 
     args = parser.parse_args()
 
     print(f"""
-╔════════════════════════════════════════════════════════════╗
-║           PolySkill WebArena Evaluation                    ║
-╠════════════════════════════════════════════════════════════╣
-║ Category: {args.category:<47} ║
-║ Model:    {args.model:<47} ║
-║ Config:   {args.config:<47} ║
-╚════════════════════════════════════════════════════════════╝
+WebArena Evaluation — PolySkill
+  Category: {args.category}
+  Model:    {args.model}
+  Config:   {args.config}
     """)
 
-    # Run evaluation
-    evaluator = SkillInductionEvaluator(args.config)
+    # Run evaluation, threading --category into benchmark configs
+    evaluator = SkillInductionEvaluator(args.config, category=args.category, model=args.model)
     evaluator.run_evaluation()
 
     # Print skills summary

@@ -9,14 +9,9 @@ Supports three evaluation settings:
 - Cross-domain: Generalization to entirely new domains
 """
 
-import sys
-import os
 import argparse
 
-# Add parent directory to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
-
-from experiments.run_eval_with_skill_induction import SkillInductionEvaluator
+from polyskill.experiments.run_eval_with_skill_induction import SkillInductionEvaluator
 
 
 def main():
@@ -30,31 +25,28 @@ def main():
     parser.add_argument(
         "--setting",
         type=str,
-        choices=["cross-task", "cross-website", "cross-domain"],
+        choices=["cross-task", "cross-website", "cross-domain", "all"],
         default="cross-task",
         help="Evaluation setting"
     )
     parser.add_argument(
         "--model",
         type=str,
-        default="gpt-4",
-        help="Model to use (gpt-4, claude-3.7-sonnet, qwen3-coder, glm-4.5)"
+        default="gpt-4.1",
+        help="Model to use (gpt-4.1, claude-3-7-sonnet-20250219, qwen3-coder-480b-a35b, glm-4.5)"
     )
 
     args = parser.parse_args()
 
     print(f"""
-╔════════════════════════════════════════════════════════════╗
-║           PolySkill Mind2Web Evaluation                    ║
-╠════════════════════════════════════════════════════════════╣
-║ Setting: {args.setting:<48} ║
-║ Model:   {args.model:<48} ║
-║ Config:  {args.config:<48} ║
-╚════════════════════════════════════════════════════════════╝
+Mind2Web Evaluation — PolySkill
+  Setting: {args.setting}
+  Model:   {args.model}
+  Config:  {args.config}
     """)
 
-    # Run evaluation
-    evaluator = SkillInductionEvaluator(args.config)
+    # Run evaluation, threading --setting into benchmark configs
+    evaluator = SkillInductionEvaluator(args.config, setting=args.setting, model=args.model)
     evaluator.run_evaluation()
 
     # Print skills summary

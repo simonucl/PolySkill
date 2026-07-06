@@ -11,7 +11,7 @@ from PIL import Image
 from browsergym.core.action.highlevel import ACTION_SUBSETS
 
 from polyskill.utils.image_utils import download_image_as_numpy_array
-from polyskill.agent.asi_utils.custom_action import CustomActionSet
+from polyskill.agents.agent.asi_utils.custom_action import CustomActionSet
 
 logger = logging.getLogger(__name__)
 

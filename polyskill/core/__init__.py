@@ -25,11 +25,12 @@ from .inducers import (
     LLMProvider,
     ASIInducer,
     ASIConfig,
-    PatternInducer
+    PatternInducer,
+    PolymorphicInducer,
 )
 
 # Enhanced storage with backward compatibility
-from .skill_storage import EnhancedSkillStorage, SkillStorage
+from .skill_storage import EnhancedSkillStorage, SkillStorage, PolySkillStorage
 
 # Utility modules
 from .utils import (
@@ -47,6 +48,10 @@ from .core import (
     JudgeMethod,
     SkillInducer as CoreSkillInducer  # Original simple inducer
 )
+
+# SkillInductionCore: the public facade over judge + inducer + storage.
+# Backed by OnlineSkillInducer (core.core), which already wires Judge + Inducer + Storage.
+SkillInductionCore = OnlineSkillInducer
 
 # Backward compatibility aliases
 SimpleSkillInducer = PatternInducer  # Alias for refactored SimpleSkillInducer
@@ -71,11 +76,16 @@ __all__ = [
     'ASIInducer',
     'ASIConfig',
     'PatternInducer',
+    'PolymorphicInducer',
     'SimpleSkillInducer',  # Backward compatibility
     
     # Storage
     'SkillStorage',
     'EnhancedSkillStorage',
+    'PolySkillStorage',
+
+    # Public facade
+    'SkillInductionCore',
     
     # Utilities
     'CodeParser',
@@ -88,7 +98,7 @@ __all__ = [
     'SkillInductionConfig',
     'Judge',
     'JudgeMethod',
-    'SkillInducer',  # Original from core
+    'CoreSkillInducer',  # Original simple inducer from core.core
 ]
 
 __version__ = '3.0.0'  # Enhanced architecture version

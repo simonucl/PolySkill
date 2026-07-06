@@ -4,9 +4,9 @@ Get started with PolySkill in 5 minutes!
 
 ## Prerequisites
 
-- Python 3.9+
+- Python 3.10+
 - Chrome/Chromium browser
-- API keys for OpenAI and/or Anthropic
+- An API key for OpenAI and/or Anthropic
 
 ## Step 1: Install
 
@@ -14,101 +14,86 @@ Get started with PolySkill in 5 minutes!
 # Clone and navigate to directory
 cd PolySkill
 
+# Create and activate a conda environment
+conda create -n polyskill python=3.10 -y
+conda activate polyskill
+
 # Install dependencies
 pip install -r requirements.txt
 
 # Install PolySkill
 pip install -e .
+
+# Install the Playwright browser used by BrowserGym
+playwright install chromium
 ```
 
 ## Step 2: Set Up API Keys
 
-Create a `.env` file:
+Copy the example env file and fill in your values:
 
 ```bash
-cat > .env << EOF
+cp .env.example .env
+```
+
+Minimum required entries:
+
+```bash
 OPENAI_API_KEY=your_openai_key_here
+# and/or
 ANTHROPIC_API_KEY=your_anthropic_key_here
-EOF
 ```
 
-## Step 3: Run Your First Experiment
-
-### Option A: Mind2Web (Recommended for First Time)
+For open-source models (Qwen3-Coder / GLM-4.5) via SGLang or OpenRouter, also set:
 
 ```bash
-# Run on cross-task setting with GPT-4
-./examples/run_mind2web.sh gpt-4 cross-task
+POLYSKILL_OSS_API_BASE=http://localhost:30000/v1   # SGLang, or OpenRouter URL
+POLYSKILL_OSS_API_KEY=EMPTY
 ```
 
-This will:
-1. Load Mind2Web cross-task benchmark
-2. Run agent with polymorphic skill induction
-3. Learn skills from successful tasks
-4. Evaluate on held-out tasks
-5. Show detailed metrics
+## Step 3: Smoke Test (no Docker needed)
 
-Expected runtime: ~2-3 hours for full cross-task set
-
-### Option B: WebArena Shopping
+Run the offline test suite to verify the install:
 
 ```bash
-# Run on shopping category only
-./examples/run_webarena.sh gpt-4 shopping
+pytest -m "not llm" tests/
 ```
 
-### Option C: Self-Proposing Exploration
+The offline suite includes a stubbed end-to-end pipeline test (real agent + harness +
+skill induction, with the LLM and browser stubbed), so a green run means the full
+pipeline is wired correctly — no API keys or live sites needed.
+
+## Step 4: Run Your First WebArena Experiment
+
+Stand up the WebArena Docker sites first — see [docs/WEBARENA.md](docs/WEBARENA.md) for
+the full guide. Then export the site URLs and run:
 
 ```bash
-# Let agent explore shopping sites autonomously
-./examples/run_self_proposing_shopping.sh 50
+python -m polyskill.experiments.webarena.run_webarena \
+    --config examples/configs/webarena_polyskill_gpt4.yaml \
+    --category shopping \
+    --model gpt-4.1
 ```
 
-## Step 4: View Results
+Available `--category` values: `shopping`, `admin`, `reddit`, `gitlab`, `map`, `cross`, `all`.
 
-After completion, you'll see:
+## Step 5: Self-Proposing Exploration
 
-```
-╔═══════════════════════════════════════════════════════╗
-║              PolySkill Evaluation Metrics             ║
-╠═══════════════════════════════════════════════════════╣
-║ Task Success Rate:      63.2% (160/252)               ║
-║ Avg Steps per Task:       4.2                         ║
-╠═══════════════════════════════════════════════════════╣
-║ Skill Reusability:      31.0% (15/48)                 ║
-║ Task Coverage:          58.0% (146/252)               ║
-║ Skill Compositionality:  2.4                          ║
-╚═══════════════════════════════════════════════════════╝
-```
-
-Results are saved to:
-- `./results/` - Experiment logs and trajectories
-- `./results/*_skills/` - Learned polymorphic skills
-
-## Step 5: Inspect Learned Skills
+Let the agent autonomously explore the shopping site and learn skills:
 
 ```bash
-# View learned abstract classes and implementations
-cat ./results/mind2web_skills/AbstractShoppingSite.py
-cat ./results/mind2web_skills/AmazonWebsite.py
-cat ./results/mind2web_skills/TargetWebsite.py
+python -m polyskill.experiments.self_proposing.run_self_proposing \
+    --config examples/configs/self_proposing_shopping_gpt4.yaml \
+    --domain shopping \
+    --iterations 50 \
+    --model gpt-4.1
 ```
 
-You'll see polymorphic skill structures like:
+## Step 6: View Results
 
-```python
-class AbstractShoppingSite:
-    def search_product(self, query: str):
-        """Abstract search interface"""
-        pass
-
-class AmazonWebsite(AbstractShoppingSite):
-    def search_product(self, query: str):
-        # Amazon-specific implementation
-        click(search_box_id)
-        fill(search_box_id, query)
-        keyboard_press('Enter')
-```
+After completion, results are saved to:
+- `./results/` — Experiment logs and trajectories
+- `./results/*_skills/` — Learned polymorphic skills
 
 ## Common Issues & Solutions
 
@@ -122,79 +107,55 @@ class AmazonWebsite(AbstractShoppingSite):
 **Solution:** Increase timeout in config:
 ```yaml
 runner:
-  timeout_per_task: 600  # Increase from default
+  timeout_secs: 600  # Increase from default
 ```
 
-### Issue: Too slow
-**Solution:** Start with fewer tasks:
-```bash
-# Edit config to reduce max_examples
-vim examples/configs/mind2web_polyskill.yaml
-# Change max_examples: 252 -> max_examples: 10
-```
+### Issue: WebArena site unreachable
+**Solution:** Make sure all Docker containers are running and the `WA_*` env vars are set.
+See [docs/WEBARENA.md](docs/WEBARENA.md).
 
 ## Next Steps
 
-1. **Try Different Models:**
+1. **Try a different model:**
    ```bash
-   ./examples/run_mind2web.sh claude-3.7-sonnet cross-task
+   python -m polyskill.experiments.webarena.run_webarena \
+       --config examples/configs/webarena_polyskill_claude.yaml \
+       --category shopping \
+       --model claude-3-7-sonnet-20250219
    ```
 
-2. **Run All Models (Reproduce Paper):**
-   ```bash
-   ./examples/run_all_mind2web_models.sh cross-task
-   ```
+2. **Open-source models (Qwen3-Coder / GLM-4.5):**
+   See [docs/WEBARENA.md](docs/WEBARENA.md) — Section 4 (SGLang or OpenRouter).
 
-3. **Customize Experiments:**
+3. **Customize experiments:**
    - Edit configs in `examples/configs/`
    - Modify prompts in `polyskill/prompts/`
-   - Add new benchmarks in `polyskill/experiments/`
 
-4. **Analyze Results:**
-   ```python
-   from polyskill.core.metrics import MetricsCalculator
-
-   calc = MetricsCalculator()
-   # Load your trajectories
-   metrics = calc.calculate_all_metrics()
-   print(metrics)
+4. **Mind2Web (live-web evaluation):**
+   ```bash
+   python scripts/prepare_mind2web.py   # one-time: build the task splits
+   python -m polyskill.experiments.mind2web.run_mind2web \
+       --config examples/configs/mind2web_polyskill_gpt4.yaml \
+       --setting cross-task \
+       --model gpt-4.1
    ```
-
-## Example Workflows
-
-### Research Workflow
-1. Run baseline (no skill induction)
-2. Run PolySkill
-3. Compare metrics
-4. Analyze learned skills
-
-### Development Workflow
-1. Modify skill induction logic in `polyskill/core/`
-2. Test on small subset (max_examples: 10)
-3. Run full evaluation
-4. Compare with previous results
-
-### Exploration Workflow
-1. Start self-proposing agent
-2. Monitor exploration progress
-3. Evaluate learned skills on held-out tasks
-4. Iterate on task proposal strategy
-
-## Getting Help
-
-- 📖 Read full [README.md](README.md)
-- 🐛 Report issues on GitHub
-- 💬 Ask questions in Discussions
-- 📧 Email: yu.chi@northeastern.edu
+   See [docs/MIND2WEB.md](docs/MIND2WEB.md) for start-URL caveats and judge costs.
 
 ## Quick Reference
 
 | Command | What it does |
 |---------|-------------|
-| `./examples/run_mind2web.sh` | Mind2Web experiment |
-| `./examples/run_webarena.sh` | WebArena experiment |
-| `./examples/run_self_proposing.sh` | Autonomous exploration |
-| `./examples/run_all_*_models.sh` | Multi-model experiments |
-| `python -m polyskill.experiments.*` | Direct Python execution |
+| `pytest -m "not llm" tests/` | Offline unit tests (no API key needed) |
+| `python -m polyskill.experiments.webarena.run_webarena` | WebArena experiment |
+| `python -m polyskill.experiments.mind2web.run_mind2web` | Mind2Web live-web experiment |
+| `python -m polyskill.experiments.self_proposing.run_self_proposing` | Autonomous exploration |
+| `python scripts/prepare_mind2web.py` | Build the Mind2Web task splits |
+| `bash scripts/host_qwen3_coder.sh` | Start SGLang server for Qwen3-Coder |
 
-Happy experimenting! 🚀
+## Getting Help
+
+- Read full [README.md](README.md)
+- WebArena setup: [docs/WEBARENA.md](docs/WEBARENA.md)
+- Mind2Web setup: [docs/MIND2WEB.md](docs/MIND2WEB.md)
+- Report issues on GitHub
+- Email: yu.chi@northeastern.edu
