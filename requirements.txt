@@ -5,7 +5,7 @@
 playwright>=1.40.0
 browsergym-core
 browsergym-webarena
-browsergym-miniwob
+browsergym-miniwob  # used only by the offline test suite (not a paper benchmark)
 browsergym-experiments
 
 # LLM and AI

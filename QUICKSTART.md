@@ -59,15 +59,9 @@ Run the offline test suite to verify the install:
 pytest -m "not llm" tests/
 ```
 
-For the MiniWoB end-to-end smoke test (needs `OPENAI_API_KEY` and MiniWoB++ HTML served
-locally):
-
-```bash
-# Serve MiniWoB++ HTML files, e.g.:
-python -m http.server 8080 --directory /path/to/miniwob-plusplus/miniwob/html/
-export MINIWOB_URL=http://localhost:8080/miniwob/
-pytest tests/e2e/
-```
+The offline suite includes a stubbed end-to-end pipeline test (real agent + harness +
+skill induction, with the LLM and browser stubbed), so a green run means the full
+pipeline is wired correctly — no API keys or live sites needed.
 
 ## Step 4: Run Your First WebArena Experiment
 
@@ -137,8 +131,15 @@ See [docs/WEBARENA.md](docs/WEBARENA.md).
    - Edit configs in `examples/configs/`
    - Modify prompts in `polyskill/prompts/`
 
-4. **Mind2Web:** Deferred in this release — configs validate but live eval raises a
-   documented error.
+4. **Mind2Web (live-web evaluation):**
+   ```bash
+   python scripts/prepare_mind2web.py   # one-time: build the task splits
+   python -m polyskill.experiments.mind2web.run_mind2web \
+       --config examples/configs/mind2web_polyskill_gpt4.yaml \
+       --setting cross-task \
+       --model gpt-4.1
+   ```
+   See [docs/MIND2WEB.md](docs/MIND2WEB.md) for start-URL caveats and judge costs.
 
 ## Quick Reference
 
@@ -146,12 +147,15 @@ See [docs/WEBARENA.md](docs/WEBARENA.md).
 |---------|-------------|
 | `pytest -m "not llm" tests/` | Offline unit tests (no API key needed) |
 | `python -m polyskill.experiments.webarena.run_webarena` | WebArena experiment |
+| `python -m polyskill.experiments.mind2web.run_mind2web` | Mind2Web live-web experiment |
 | `python -m polyskill.experiments.self_proposing.run_self_proposing` | Autonomous exploration |
+| `python scripts/prepare_mind2web.py` | Build the Mind2Web task splits |
 | `bash scripts/host_qwen3_coder.sh` | Start SGLang server for Qwen3-Coder |
 
 ## Getting Help
 
 - Read full [README.md](README.md)
 - WebArena setup: [docs/WEBARENA.md](docs/WEBARENA.md)
+- Mind2Web setup: [docs/MIND2WEB.md](docs/MIND2WEB.md)
 - Report issues on GitHub
 - Email: yu.chi@northeastern.edu

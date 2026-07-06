@@ -135,16 +135,11 @@ python -m polyskill.experiments.self_proposing.run_self_proposing \
 
 | Benchmark | Status | Notes |
 |-----------|--------|-------|
-| WebArena  | Supported | Requires Dockerized sites (this guide) |
-| MiniWoB   | Supported (smoke test) | No Docker needed; set `MINIWOB_URL` to the MiniWoB++ HTML root |
-| Mind2Web  | Deferred | Entry-point imports and configs validate, but running raises a documented error |
+| WebArena  | Supported | You self-host the Dockerized sites (this guide) and set the `WA_*` URLs |
+| Mind2Web  | Supported | Live-web execution + GPT-4.1 WebJudge; splits provided — see [MIND2WEB.md](MIND2WEB.md) |
 
-For the MiniWoB smoke test (no Docker needed):
+For an offline sanity check that needs no sites or API keys:
 
 ```bash
-# Serve the MiniWoB++ HTML files, e.g.:
-python -m http.server 8080 --directory /path/to/miniwob-plusplus/miniwob/html/
-
-export MINIWOB_URL=http://localhost:8080/miniwob/
-pytest -m "not llm" tests/
+pytest -m "not llm" tests/   # includes a stubbed end-to-end pipeline test
 ```

@@ -32,8 +32,8 @@ PolySkill introduces a novel approach to web agent skill learning inspired by po
 ## What's in this release
 
 - **Clean-room harness** built on public [BrowserGym](https://github.com/ServiceNow/BrowserGym) + [litellm](https://github.com/BerriAI/litellm) — zero internal dependencies.
-- **Supported benchmarks**: WebArena (Dockerized sites) and MiniWoB (no-Docker smoke test).
-- **Mind2Web**: entry-point and configs are included and validate, but live evaluation is deferred (raises a clear documented error).
+- **WebArena**: fully supported. You self-host the Dockerized sites and point the `WA_*` env vars at them (see [docs/WEBARENA.md](docs/WEBARENA.md)).
+- **Mind2Web**: supported in the paper's live-execution setting. We provide the three test splits (cross-task 252 / cross-website 177 / cross-domain 912 tasks); you run them on the live web with your API keys, and success is measured by the GPT-4.1 WebJudge — exactly as in the paper (see [docs/MIND2WEB.md](docs/MIND2WEB.md)).
 - All four paper models route through a single `FoundationModel` litellm client: GPT-4.1, Claude 3.7 Sonnet, Qwen3-Coder-480B-A35B, GLM-4.5.
 
 ---
@@ -96,9 +96,6 @@ WA_GITLAB=http://localhost:8023
 WA_WIKIPEDIA=http://localhost:8888
 WA_MAP=http://localhost:3000
 WA_HOMEPAGE=http://localhost:4399
-
-# MiniWoB smoke test
-MINIWOB_URL=http://localhost:8080/miniwob/
 ```
 
 ### Hosting Open-Source Models (Qwen3-Coder-480B-A35B, GLM-4.5)
@@ -156,18 +153,31 @@ python -m polyskill.experiments.self_proposing.run_self_proposing \
     --model gpt-4.1
 ```
 
-### 3. MiniWoB Smoke Test (no Docker required)
+### 3. Mind2Web Experiments (live execution + WebJudge)
+
+Mind2Web tasks are executed on the live web and judged by the GPT-4.1 WebJudge, as in the
+paper. First build (or refresh) the split files, then run a setting:
 
 ```bash
-# Serve the MiniWoB++ HTML files locally, then:
-export MINIWOB_URL=http://localhost:8080/miniwob/
-pytest -m "not llm" tests/
+# One-time: build data/mind2web/{cross_task,cross_website,cross_domain}.json
+python scripts/prepare_mind2web.py
+
+# Cross-task split with GPT-4.1
+python -m polyskill.experiments.mind2web.run_mind2web \
+    --config examples/configs/mind2web_polyskill_gpt4.yaml \
+    --setting cross-task \
+    --model gpt-4.1
 ```
 
-### 4. Mind2Web (deferred)
+Available `--setting` values: `cross-task` (252 tasks), `cross-website` (177), `cross-domain` (912).
+Live-web caveats (start-URL overrides, judge cost, rate limits) are covered in
+[docs/MIND2WEB.md](docs/MIND2WEB.md).
 
-Mind2Web configs and entry-points are included and parse correctly, but live evaluation
-raises a clear "documented-only" error in this release. Use WebArena or MiniWoB for now.
+### 4. Offline sanity check (no keys, no sites)
+
+```bash
+pytest -m "not llm" tests/   # full offline suite incl. a stubbed end-to-end pipeline test
+```
 
 ---
 
@@ -203,11 +213,27 @@ python -m polyskill.experiments.self_proposing.run_self_proposing \
     --model gpt-4.1
 ```
 
-### Mind2Web (Table 5, Table 6) — Deferred
+### Mind2Web (Table 2, Figure 3)
 
-Mind2Web evaluation is not available in this release. The entry-points and configs validate
-correctly but raise a documented error when run. WebArena numbers from the paper are
-reproducible with the commands above.
+Mind2Web runs in the paper's live-execution setting: tasks execute on the real web and
+success is the GPT-4.1 WebJudge verdict (there is no gold reward for live tasks).
+
+```bash
+# One-time: build the task splits (cross-task / cross-website / cross-domain)
+python scripts/prepare_mind2web.py
+
+# All four models on a setting
+for model_cfg in gpt4 claude qwen glm; do
+    python -m polyskill.experiments.mind2web.run_mind2web \
+        --config examples/configs/mind2web_polyskill_${model_cfg}.yaml \
+        --setting cross-task \
+        --model "$(python -c "print({'gpt4':'gpt-4.1','claude':'claude-3-7-sonnet-20250219','qwen':'qwen3-coder-480b-a35b','glm':'glm-4.5'}['${model_cfg}'])")"
+done
+```
+
+The bundled splits come from the openly redistributable Multimodal-Mind2Web test release
+(177 / 142 / 694 tasks — a subset of the original 252 / 177 / 912); see
+[docs/MIND2WEB.md](docs/MIND2WEB.md) for details, start-URL caveats, and judge costs.
 
 ---
 
