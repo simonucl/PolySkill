@@ -71,6 +71,23 @@ class SkillInductionEvaluator:
         self.successful_tasks = 0
         self.induced_skills = 0
 
+    @staticmethod
+    def _task_dir_name(env_id: str, task_kwargs, index: int) -> str:
+        """Directory name for one task's trajectory (must be unique per task).
+
+        For miniwob/webarena the env id already identifies the task, so use it
+        (with '/' and '.' made dir-safe). For Mind2Web every task shares the
+        ``browsergym/openended`` env id, so key off ``task_id`` (prefixed with a
+        running index) to avoid collisions.
+        """
+        import re
+
+        task_id = (task_kwargs or {}).get("task_id")
+        if task_id:
+            safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(task_id))
+            return f"{index:04d}_{safe}"
+        return env_id.replace("/", "_")
+
     def _run_and_induce(
         self,
         env_id: str,
@@ -80,10 +97,14 @@ class SkillInductionEvaluator:
         output_dir: str,
         judge_method: str,
         score_threshold: int,
+        index: int = 0,
     ):
         """Run ONE task into its own per-task directory, then judge + induce.
 
-        Returns ``(reward, skill_or_None)``.
+        Returns ``(reward, skill_or_None, judged)`` where ``judged`` is the LLM
+        WebJudge verdict. For live ``openended`` tasks (Mind2Web) the gold reward
+        is always 0.0, so ``judged`` -- not ``reward`` -- is the success signal
+        the paper reports.
 
         The trajectory is read back as a DIRECTORY: ``eval_loop.run_example``
         writes ``summary_info.json`` + ``step_*.pkl.gz`` directly into its
@@ -94,10 +115,14 @@ class SkillInductionEvaluator:
         """
         import os
         from polyskill.evaluation.eval_loop import run_example
-        from polyskill.skill_induction.online_hook import process_task_for_skills_sync
+        from polyskill.skill_induction.online_hook import (
+            judge_trajectory_success_sync,
+            process_task_for_skills_sync,
+        )
 
-        # Per-task directory (env ids contain '/' and '.', neither dir-safe).
-        task_dir = os.path.join(output_dir, env_id.replace("/", "_"))
+        # Per-task directory (env ids contain '/' and '.', neither dir-safe; and
+        # Mind2Web reuses one env id for every task, so fall back to task_id).
+        task_dir = os.path.join(output_dir, self._task_dir_name(env_id, task_kwargs, index))
 
         reward = run_example(
             env_id,
@@ -110,28 +135,49 @@ class SkillInductionEvaluator:
         )
 
         skill = None
+        judged = False
         if self.skill_config.get("enabled", True):
             summary_path = os.path.join(task_dir, "summary_info.json")
             if os.path.exists(summary_path):
-                # Prefer the goal recorded in the trajectory; fall back to env_id.
-                task_goal = env_id
-                try:
-                    from polyskill.skill_induction.judge.utils import (
-                        load_trajectory_data,
-                        extract_task_from_trajectory,
-                    )
+                # Prefer the task's own goal text: the kwarg goal (Mind2Web) first,
+                # then the goal recorded in the trajectory, then the env id.
+                task_goal = (task_kwargs or {}).get("goal")
+                if not task_goal:
+                    task_goal = env_id
+                    try:
+                        from polyskill.skill_induction.judge.utils import (
+                            load_trajectory_data,
+                            extract_task_from_trajectory,
+                        )
 
-                    traj = load_trajectory_data(task_dir)
-                    goal = extract_task_from_trajectory(traj)
-                    if goal:
-                        task_goal = goal
-                except Exception as e:  # noqa: BLE001 - goal extraction is best-effort
-                    logger.debug("Could not extract goal from %s: %s", task_dir, e)
+                        traj = load_trajectory_data(task_dir)
+                        goal = extract_task_from_trajectory(traj)
+                        if goal:
+                            task_goal = goal
+                    except Exception as e:  # noqa: BLE001 - goal extraction is best-effort
+                        logger.debug("Could not extract goal from %s: %s", task_dir, e)
 
                 print(
                     f"  Judging with LLM (method: {judge_method}, "
                     f"score_threshold: {score_threshold})..."
                 )
+
+                # Judge once for the (judge-based) success signal, then reuse that
+                # verdict for induction so the LLM judge is not called twice.
+                use_reward_signal = self.skill_config.get("use_reward_signal", False)
+                if use_reward_signal and reward <= 0:
+                    judged = False
+                else:
+                    judge_config = self.skill_config.get("judge_model", {
+                        "provider": "openai", "name": "gpt-4o", "temperature": 0.0,
+                    })
+                    judged = judge_trajectory_success_sync(
+                        trajectory_path=task_dir,
+                        judge_config=judge_config,
+                        judge_method=judge_method,
+                        score_threshold=score_threshold,
+                    )
+
                 # trajectory_path MUST be the directory (load_trajectory reads
                 # step_*.pkl.gz from it).
                 skill = process_task_for_skills_sync(
@@ -140,11 +186,12 @@ class SkillInductionEvaluator:
                     reward=reward,
                     agent_config=agent_config,
                     skill_config=self.skill_config,
+                    judged=judged,
                 )
             else:
                 print(f"  - No trajectory found at {task_dir} for LLM judging")
 
-        return reward, skill
+        return reward, skill, judged
 
     def print_skills_summary(self):
         """Print summary of learned skills."""
@@ -255,6 +302,8 @@ class SkillInductionEvaluator:
                 # Run tasks one by one with immediate skill induction
                 task_rewards = []
                 skills_learned = 0
+                judged_successes = 0
+                judge_ran = self.skill_config.get("enabled", True)
 
                 # Use progress bar like run_single_benchmark
                 with tqdm(total=len(env_ids), desc=f"{benchmark_name}+{agent_name}") as pbar:
@@ -290,7 +339,7 @@ class SkillInductionEvaluator:
                         # task no longer overwrites the previous task's steps and
                         # induction actually fires.
                         try:
-                            reward, skill = self._run_and_induce(
+                            reward, skill, judged = self._run_and_induce(
                                 env_id=env_id,
                                 task_kwargs=None if not task_kwargs else task_kwargs[i],
                                 agent_config=agent_config,
@@ -298,12 +347,15 @@ class SkillInductionEvaluator:
                                 output_dir=output_dirs[0] if output_dirs else "./results",
                                 judge_method=judge_method,
                                 score_threshold=score_threshold,
+                                index=i,
                             )
                         except Exception as e:
                             print(f"  Task run/induction failed: {e}")
-                            reward, skill = 0.0, None
+                            reward, skill, judged = 0.0, None, False
 
                         task_rewards.append(reward)
+                        if judged:
+                            judged_successes += 1
                         golden_reward_success = reward > 0
                         print(f"  Golden reward: {'SUCCESS' if golden_reward_success else 'FAILED'} (reward: {reward})")
 
@@ -328,13 +380,31 @@ class SkillInductionEvaluator:
                         # Update progress bar
                         pbar.update(1)
 
-                # Calculate results following run_single_benchmark format
+                # Calculate results following run_single_benchmark format.
+                # gold_success = environment reward; judged_success = LLM WebJudge.
                 num_success = sum(task_rewards)
                 num_total = len(task_rewards)
-                success_rate = num_success / num_total if num_total > 0 else 0
+                gold_success_rate = num_success / num_total if num_total > 0 else 0
+                judged_success_rate = judged_successes / num_total if num_total > 0 else 0
 
-                # Print results like run_single_benchmark
-                print(f"\nSuccess rate: {success_rate:.1%} ({num_success}/{num_total})")
+                # Mind2Web openended tasks have no gold reward, so the judge-based
+                # SR is the headline metric (matching the paper). WebArena keeps the
+                # gold reward as headline but still reports the judged SR when the
+                # judge ran.
+                is_mind2web = getattr(benchmark_config, "dataset", None) == "mind2web"
+                if is_mind2web:
+                    success_rate = judged_success_rate
+                    print(f"\nSuccess rate (judged): {judged_success_rate:.1%} "
+                          f"({judged_successes}/{num_total})")
+                    print(f"Success rate (gold reward): {gold_success_rate:.1%} "
+                          f"({num_success}/{num_total})")
+                else:
+                    success_rate = gold_success_rate
+                    print(f"\nSuccess rate (gold reward): {gold_success_rate:.1%} "
+                          f"({num_success}/{num_total})")
+                    if judge_ran:
+                        print(f"Success rate (judged): {judged_success_rate:.1%} "
+                              f"({judged_successes}/{num_total})")
                 print(f"Skills learned: {skills_learned}")
                 if output_dirs:
                     print(f"Results saved to: {output_dirs[0]}")
@@ -345,6 +415,9 @@ class SkillInductionEvaluator:
                     "num_success": num_success,
                     "num_total": num_total,
                     "success_rate": success_rate,
+                    "gold_success_rate": gold_success_rate,
+                    "judged_success_rate": judged_success_rate,
+                    "judged_successes": judged_successes,
                     "skills_learned": skills_learned,
                     "output_dir": output_dirs[0] if output_dirs else None,
                     "rewards": task_rewards

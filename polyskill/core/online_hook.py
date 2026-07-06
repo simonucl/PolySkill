@@ -190,6 +190,43 @@ async def judge_trajectory_success(trajectory_path: str, judge_config: Dict[str,
         return False
 
 
+def judge_trajectory_success_sync(
+    trajectory_path: str,
+    judge_config: Dict[str, Any],
+    judge_method: str = "webjudge_general",
+    score_threshold: int = 3,
+) -> bool:
+    """Synchronous wrapper around :func:`judge_trajectory_success`.
+
+    Looks the async judge up on the module at call time so test monkeypatches of
+    ``judge_trajectory_success`` are honoured. Handles being called from within a
+    running event loop by delegating to a worker thread.
+    """
+    async def _run():
+        return await judge_trajectory_success(
+            trajectory_path, judge_config, judge_method=judge_method,
+            score_threshold=score_threshold,
+        )
+
+    try:
+        return asyncio.run(_run())
+    except RuntimeError as e:
+        if "cannot be called from a running event loop" in str(e):
+            import concurrent.futures
+
+            def run_in_thread():
+                new_loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(new_loop)
+                try:
+                    return new_loop.run_until_complete(_run())
+                finally:
+                    new_loop.close()
+
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                return executor.submit(run_in_thread).result()
+        raise
+
+
 def _save_judge_result(trajectory_path: str, result: dict, success: bool):
     """Save judge result to trajectory folder."""
     try:
@@ -224,18 +261,23 @@ async def process_task_for_skills(
     task: str,
     reward: float,
     agent_config: Any = None,
-    skill_config: Optional[Dict[str, Any]] = None
+    skill_config: Optional[Dict[str, Any]] = None,
+    judged: Optional[bool] = None,
 ) -> Optional[Any]:
     """
     Process a completed task for skill induction.
-    
+
     Args:
         trajectory_path: Path to the trajectory file
         task: Task description/goal
         reward: Task reward (may be ignored based on config)
         agent_config: Agent configuration
         skill_config: Skill induction configuration
-        
+        judged: Optional precomputed LLM-judge verdict. When provided, the internal
+            judge call is skipped and this verdict decides induction -- lets a caller
+            that already judged the trajectory (e.g. for success-rate tracking) avoid
+            a second, redundant judge call.
+
     Returns:
         Induced skill or None
     """
@@ -266,14 +308,18 @@ async def process_task_for_skills(
         # Get judge method and parameters
         judge_method = skill_config.get("judge_method", "webjudge_general")
         score_threshold = skill_config.get("score_threshold", 3)
-        
-        llm_success = await judge_trajectory_success(
-            trajectory_path, 
-            judge_config, 
-            judge_method=judge_method,
-            score_threshold=score_threshold
-        )
-        
+
+        if judged is None:
+            llm_success = await judge_trajectory_success(
+                trajectory_path,
+                judge_config,
+                judge_method=judge_method,
+                score_threshold=score_threshold
+            )
+        else:
+            # Reuse a verdict the caller already computed for this trajectory.
+            llm_success = bool(judged)
+
         print(f"Golden reward: {reward}, LLM Judge: {llm_success}. Match: {(reward > 0) == llm_success}")
         if not llm_success:
             logger.info(f"  LLM judge: FAILED - no skill induction")
@@ -325,7 +371,8 @@ def process_task_for_skills_sync(
     task: str,
     reward: float,
     agent_config: Any = None,
-    skill_config: Optional[Dict[str, Any]] = None
+    skill_config: Optional[Dict[str, Any]] = None,
+    judged: Optional[bool] = None,
 ) -> Optional[Any]:
     """Synchronous wrapper for skill processing."""
     try:
@@ -334,13 +381,14 @@ def process_task_for_skills_sync(
             task=task,
             reward=reward,
             agent_config=agent_config,
-            skill_config=skill_config
+            skill_config=skill_config,
+            judged=judged,
         ))
     except RuntimeError as e:
         if "cannot be called from a running event loop" in str(e):
             # Handle nested event loop by running in thread
             import concurrent.futures
-            
+
             def run_in_thread():
                 new_loop = asyncio.new_event_loop()
                 asyncio.set_event_loop(new_loop)
@@ -350,11 +398,12 @@ def process_task_for_skills_sync(
                         task=task,
                         reward=reward,
                         agent_config=agent_config,
-                        skill_config=skill_config
+                        skill_config=skill_config,
+                        judged=judged,
                     ))
                 finally:
                     new_loop.close()
-            
+
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future = executor.submit(run_in_thread)
                 return future.result()
