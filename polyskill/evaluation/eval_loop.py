@@ -86,8 +86,20 @@ def run_example(
             "headless": benchmark_config.headless,
             "disable_env_checker": True,
         }
+        # ``task_kwargs`` carries harness-level metadata (task_id, website, goal)
+        # alongside the BrowserGym task parameters. The openended task only accepts
+        # ``start_url`` (and an optional ``goal``), so forward just those keys --
+        # passing task_id/website through would blow up OpenEndedTask.__init__.
+        override_goal = ""
         if task_kwargs:
-            make_kwargs["task_kwargs"] = task_kwargs
+            override_goal = task_kwargs.get("goal") or ""
+            bg_task_kwargs = {}
+            if task_kwargs.get("start_url"):
+                bg_task_kwargs["start_url"] = task_kwargs["start_url"]
+            if override_goal:
+                bg_task_kwargs["goal"] = override_goal
+            if bg_task_kwargs:
+                make_kwargs["task_kwargs"] = bg_task_kwargs
         env = gym.make(env_id, **make_kwargs)
 
         obs, info = env.reset(seed=seed)
@@ -97,7 +109,12 @@ def run_example(
         # planner reads unset attributes, raises, and silently no-ops, so the
         # executor only ever sees the full goal. A reset failure must not abort
         # the episode, but it is expected to succeed.
-        initial_goal = _extract_goal(obs)
+        # Prefer the harness-provided task text (e.g. the Mind2Web goal). The
+        # openended obs carries whatever goal we passed into the task, but the
+        # override guarantees the agent + trajectory + judge see the real task
+        # even if the env surfaces an empty/chat-based goal.
+        initial_goal = override_goal or _extract_goal(obs)
+        goal = initial_goal
         if hasattr(agent, "reset"):
             try:
                 agent.reset(goal=initial_goal, screenshot=obs.get("screenshot"))
@@ -110,7 +127,7 @@ def run_example(
                 logger.warning("Wall-clock timeout (%ss) reached on %s.", timeout, env_id)
                 break
 
-            goal = _extract_goal(obs)
+            goal = override_goal or _extract_goal(obs)
             screenshot = obs.get("screenshot")
             err = obs.get("last_action_error", "")
 
