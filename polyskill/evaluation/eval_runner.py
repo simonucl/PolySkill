@@ -20,6 +20,10 @@ from typing import List, Optional, Tuple
 import gymnasium as gym
 
 # Importing these packages registers their tasks in ``gymnasium.envs.registry``.
+# ``browsergym.core`` also registers the ``browsergym/openended`` task used for
+# Mind2Web (live start_url + goal); the two packages below import it transitively,
+# but we depend on it explicitly to keep the registration intent clear.
+import browsergym.core  # noqa: F401  (registers browsergym/openended)
 import browsergym.miniwob  # noqa: F401
 import browsergym.webarena  # noqa: F401
 
@@ -158,9 +162,43 @@ def get_env_ids_and_task_kwargs(
         return env_ids, None
 
     if dataset == "mind2web":
-        raise NotImplementedError(
-            "Mind2Web is documented-only in this release; see docs/WEBARENA.md"
-        )
+        from .mind2web import SETTING_FILES, load_mind2web_split
+
+        setting = benchmark_config.setting
+        if not setting:
+            valid = ", ".join(sorted(SETTING_FILES))
+            raise ValueError(
+                "Mind2Web requires benchmark_config.setting "
+                f"(one of: {valid}); none was provided."
+            )
+        split_dir = benchmark_config.split_dir or "data/mind2web"
+        tasks = load_mind2web_split(setting, split_dir)
+
+        # Honor example_ids (filter by task_id).
+        if benchmark_config.example_ids:
+            wanted = set(str(x) for x in benchmark_config.example_ids)
+            tasks = [t for t in tasks if str(t["task_id"]) in wanted]
+
+        # Deterministic shuffle, then truncate.
+        if shuffle_seed is not None:
+            random.Random(shuffle_seed).shuffle(tasks)
+        if benchmark_config.max_examples is not None and benchmark_config.max_examples > 0:
+            tasks = tasks[: benchmark_config.max_examples]
+
+        # Every Mind2Web task runs live in the same openended env; the concrete
+        # start_url + goal ride in per-task kwargs (unlike miniwob/webarena, whose
+        # parameters are baked into the registered env id).
+        env_ids = ["browsergym/openended"] * len(tasks)
+        task_kwargs = [
+            {
+                "start_url": t["url"],
+                "goal": t["task"],
+                "task_id": t["task_id"],
+                "website": t.get("website"),
+            }
+            for t in tasks
+        ]
+        return env_ids, task_kwargs
 
     raise ValueError(f"Unknown benchmark dataset: {dataset!r}")
 

@@ -26,7 +26,8 @@ class BenchmarkConfig(BaseModel):
     name: Optional[str] = None
     dataset: str                      # "webarena" | "miniwob" | "mind2web"
     category: Optional[str] = None    # webarena: shopping/admin/reddit/gitlab/map/cross/all
-    setting: Optional[str] = None     # mind2web: cross-task/cross-website/cross-domain (deferred)
+    setting: Optional[str] = None     # mind2web: cross-task/cross-website/cross-domain
+    split_dir: Optional[str] = None   # mind2web: dir with split JSONs (default data/mind2web)
     max_examples: int = -1
     max_steps: int = 30
     headless: bool = True
