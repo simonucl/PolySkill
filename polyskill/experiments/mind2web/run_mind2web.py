@@ -46,7 +46,7 @@ Mind2Web Evaluation — PolySkill
     """)
 
     # Run evaluation, threading --setting into benchmark configs
-    evaluator = SkillInductionEvaluator(args.config, setting=args.setting)
+    evaluator = SkillInductionEvaluator(args.config, setting=args.setting, model=args.model)
     evaluator.run_evaluation()
 
     # Print skills summary

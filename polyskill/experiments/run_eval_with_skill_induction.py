@@ -29,7 +29,8 @@ class SkillInductionEvaluator:
     Handles evaluation with online skill induction.
     """
 
-    def __init__(self, config_path: str, category: str = None, setting: str = None):
+    def __init__(self, config_path: str, category: str = None, setting: str = None,
+                 model: str = None):
         # Load config
         with open(config_path, "r") as f:
             config_dict = yaml.safe_load(f.read())
@@ -51,6 +52,30 @@ class SkillInductionEvaluator:
             for bname, bcfg in config_dict.get("benchmarks", {}).items():
                 if isinstance(bcfg, dict) and bcfg.get("dataset") == "mind2web":
                     bcfg["setting"] = setting
+
+        # Thread the --model override: match a model_configs entry by key or by its
+        # configured model name, then point every agent at that entry.
+        if model:
+            model_configs = config_dict.get("model_configs", {}) or {}
+            match = None
+            for key, mcfg in model_configs.items():
+                if key == model or (isinstance(mcfg, dict) and mcfg.get("name") == model):
+                    match = key
+                    break
+            if match is None:
+                available = sorted(
+                    set(model_configs)
+                    | {m.get("name") for m in model_configs.values()
+                       if isinstance(m, dict) and m.get("name")}
+                )
+                raise ValueError(
+                    f"--model {model!r} does not match any model_configs entry in "
+                    f"{config_path}. Available: {available}"
+                )
+            for aname, acfg in config_dict.get("agents", {}).items():
+                if isinstance(acfg, dict):
+                    acfg["model_config_name"] = match
+            print(f"Model override: agents -> model_configs[{match!r}]")
 
         # Create eval config
         self.eval_config = EvalConfig(**config_dict)

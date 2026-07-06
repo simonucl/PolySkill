@@ -149,7 +149,7 @@
   "website": "new.mta.info",
   "domain": "Travel",
   "subdomain": "Ground",
-  "url": "https://new.mta.info.com"
+  "url": "https://new.mta.info"
  },
  {
   "task_id": "2667b421-cad6-44fe-8187-4309632f59b0",
@@ -173,7 +173,7 @@
   "website": "last.fm",
   "domain": "Entertainment",
   "subdomain": "Music",
-  "url": "https://last.fm.com"
+  "url": "https://last.fm"
  },
  {
   "task_id": "2daa15a5-649e-43fa-912f-00111b163fb6",
@@ -237,7 +237,7 @@
   "website": "last.fm",
   "domain": "Entertainment",
   "subdomain": "Music",
-  "url": "https://last.fm.com"
+  "url": "https://last.fm"
  },
  {
   "task_id": "353ab375-d3e0-4842-9ae9-b7502b95c53a",
@@ -653,7 +653,7 @@
   "website": "new.mta.info",
   "domain": "Travel",
   "subdomain": "Ground",
-  "url": "https://new.mta.info.com"
+  "url": "https://new.mta.info"
  },
  {
   "task_id": "7f90a191-9dbe-478a-8ae2-8aa45b790158",
@@ -789,7 +789,7 @@
   "website": "new.mta.info",
   "domain": "Travel",
   "subdomain": "Ground",
-  "url": "https://new.mta.info.com"
+  "url": "https://new.mta.info"
  },
  {
   "task_id": "96f184d8-cc70-4cce-8c7f-9ab60a27665c",
@@ -861,7 +861,7 @@
   "website": "new.mta.info",
   "domain": "Travel",
   "subdomain": "Ground",
-  "url": "https://new.mta.info.com"
+  "url": "https://new.mta.info"
  },
  {
   "task_id": "a34a5ed4-b475-45b6-a4f9-bfdc774d80e5",
@@ -941,7 +941,7 @@
   "website": "last.fm",
   "domain": "Entertainment",
   "subdomain": "Music",
-  "url": "https://last.fm.com"
+  "url": "https://last.fm"
  },
  {
   "task_id": "a8a7ecb3-3b3d-4643-a4c1-2a899b6a0465",
@@ -1117,7 +1117,7 @@
   "website": "new.mta.info",
   "domain": "Travel",
   "subdomain": "Ground",
-  "url": "https://new.mta.info.com"
+  "url": "https://new.mta.info"
  },
  {
   "task_id": "c614be5b-a32a-4d67-9fb9-d0702257e83a",
@@ -1325,7 +1325,7 @@
   "website": "last.fm",
   "domain": "Entertainment",
   "subdomain": "Music",
-  "url": "https://last.fm.com"
+  "url": "https://last.fm"
  },
  {
   "task_id": "e8b1cc02-1143-47cf-a7bb-9a16d08e155a",

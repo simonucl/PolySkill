@@ -6,9 +6,12 @@ Downloads task metadata (no HTML, no screenshots) from the public
 reading ONLY the metadata columns over HTTP range requests (a few MB total),
 dedupes action-level rows into tasks, and writes one JSON file per split:
 
-    data/mind2web/cross_task.json      (~252 tasks)
-    data/mind2web/cross_website.json   (~177 tasks)
-    data/mind2web/cross_domain.json    (~912 tasks)
+    data/mind2web/cross_task.json      (177 tasks)
+    data/mind2web/cross_website.json   (142 tasks)
+    data/mind2web/cross_domain.json    (694 tasks)
+
+(The Multimodal-Mind2Web release is a subset of the original Mind2Web test splits,
+which had 252/177/912 tasks — see data/mind2web/README.md.)
 
 Each record: {"task_id", "task", "website", "domain", "subdomain", "url"}.
 
@@ -36,7 +39,7 @@ SPLITS = {  # HF split name -> output file (PolySkill setting name)
 PARQUET_INDEX = "https://huggingface.co/api/datasets/osunlp/Multimodal-Mind2Web/parquet"
 
 
-_KNOWN_TLDS = {"com", "org", "net", "gov", "edu", "us", "uk", "io", "co"}
+_KNOWN_TLDS = {"com", "org", "net", "gov", "edu", "us", "uk", "io", "co", "fm", "info", "tv", "ai", "me"}
 
 
 def guess_url(website: str) -> str:

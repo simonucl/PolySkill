@@ -49,7 +49,7 @@ WebArena Evaluation — PolySkill
     """)
 
     # Run evaluation, threading --category into benchmark configs
-    evaluator = SkillInductionEvaluator(args.config, category=args.category)
+    evaluator = SkillInductionEvaluator(args.config, category=args.category, model=args.model)
     evaluator.run_evaluation()
 
     # Print skills summary

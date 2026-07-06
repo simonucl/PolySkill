@@ -98,7 +98,7 @@ __all__ = [
     'SkillInductionConfig',
     'Judge',
     'JudgeMethod',
-    'SkillInducer',  # Original from core
+    'CoreSkillInducer',  # Original simple inducer from core.core
 ]
 
 __version__ = '3.0.0'  # Enhanced architecture version
