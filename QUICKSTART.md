@@ -4,7 +4,7 @@ Get started with PolySkill in 5 minutes!
 
 ## Prerequisites
 
-- Python 3.9+
+- Python 3.10+
 - Chrome/Chromium browser
 - An API key for OpenAI and/or Anthropic
 
